@@ -72,7 +72,7 @@ public final class AntiqueSlime extends Slime {
         }
         super.tick();
         if (level() instanceof ServerLevel level && isAlive()) {
-            if (IslandBounds.containsNormalIsland(level, blockPosition())) {
+            if (isPersistenceRequired() || requiresCustomPersistence() || IslandBounds.containsNormalIsland(level, blockPosition())) {
                 outsideIslandTicks = 0;
             } else if (++outsideIslandTicks >= Config.SLIME_OUTSIDE_ISLAND_SECONDS.get() * 20) {
                 // Discard while alive to bypass death loot, XP and Slime's death-splitting path.
