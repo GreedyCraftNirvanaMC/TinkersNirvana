@@ -151,8 +151,8 @@ public final class SmelteryRecipes {
         CASTING.add(obsidianBasin);
         addMelting(Items.CLAY_BALL, SmelteryFluids.get("clay"), 144);
         addMelting(Items.CLAY, SmelteryFluids.get("clay"), 576);
-        CASTING.add(casting(false, stack -> com.gctn.tconstruct.Config.ALLOW_BRICK_CASTING.get() && castPredicate("cast_ingot").test(stack),
-                SmelteryFluids.get("clay"), 144, new ItemStack(Items.BRICK), false, false));
+        CASTING.add(casting(false, castPredicate("cast_ingot"), SmelteryFluids.get("clay"), 144,
+                new ItemStack(Items.BRICK), false, false).requiring(CastingOption.BRICK_CASTING));
         CASTING.add(casting(true, ItemStack::isEmpty, SmelteryFluids.get("clay"), 576, new ItemStack(Items.TERRACOTTA), false, false));
         CASTING.add(new Casting(true, stack -> stack.is(net.minecraft.tags.ItemTags.TERRACOTTA) && !stack.is(Items.TERRACOTTA),
                 Fluids.WATER, 250, new ItemStack(Items.TERRACOTTA), 150, true, false));
@@ -189,10 +189,12 @@ public final class SmelteryRecipes {
         CASTING.add(new Casting(true, stack -> stack.is(net.minecraft.tags.ItemTags.PLANKS), Fluids.LAVA, 250,
                 new ItemStack(SmelteryModule.LAVAWOOD.get()), 100, true, false));
         CASTING.add(casting(true, stack -> stack.is(Items.SAND), SmelteryFluids.get("blood"), 10, new ItemStack(Items.RED_SAND), true, false));
-        CASTING.add(casting(false, stack -> Config.STEEL_ALLOY.get() && stack.is(Tags.Items.INGOTS_IRON),
-                SmelteryFluids.get("blazing_blood"), 100, new ItemStack(SmelteryModule.item("steel_ingot")), true, false));
-        CASTING.add(casting(false, stack -> Config.STEEL_ALLOY.get() && stack.is(Tags.Items.STORAGE_BLOCKS_IRON),
-                SmelteryFluids.get("blazing_blood"), 900, preferred("steel", "block"), true, false));
+        CASTING.add(casting(false, stack -> stack.is(Tags.Items.INGOTS_IRON),
+                SmelteryFluids.get("blazing_blood"), 100, new ItemStack(SmelteryModule.item("steel_ingot")), true, false)
+                .requiring(CastingOption.STEEL_ALLOY));
+        CASTING.add(casting(false, stack -> stack.is(Tags.Items.STORAGE_BLOCKS_IRON),
+                SmelteryFluids.get("blazing_blood"), 900, preferred("steel", "block"), true, false)
+                .requiring(CastingOption.STEEL_ALLOY));
         for (String type : new String[]{"stone", "cobble", "paver", "brick", "brick_cracked", "brick_fancy", "brick_square",
                 "brick_triangle", "brick_small", "road", "tile", "creeper"}) {
             addMelting(SmelteryModule.BLOCKS.get(type.equals("brick") ? "seared_bricks" : "seared_" + type).get().asItem(), SmelteryFluids.get("stone"), 288);
@@ -226,17 +228,25 @@ public final class SmelteryRecipes {
         addMetalEquipment("iron", "iron"); addMetalEquipment("golden", "gold"); addMetalEquipment("chainmail", "iron");
         for (String fluid : new String[]{"gold", "alubrass", "brass"}) {
             int amount = fluid.equals("gold") ? 288 : 144;
-            for (String form : new String[]{"ingot", "nugget", "gem"}) {
+            for (String form : new String[]{"ingot", "nugget", "gem", "plate", "gear"}) {
                 Predicate<ItemStack> pattern = switch (form) {
                     case "gem" -> stack -> stack.is(Items.DIAMOND) || stack.is(Items.EMERALD);
                     case "nugget" -> stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_nugget")
                             || stack.getTags().anyMatch(tag -> tag.location().getPath().startsWith("nuggets/"));
+                    case "plate", "gear" -> stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_" + form)
+                            || stack.getTags().anyMatch(tag -> tag.location().getPath().startsWith(form + "s/"));
                     default -> stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_ingot")
                             || stack.getTags().anyMatch(tag -> tag.location().getPath().startsWith("ingots/")) || stack.is(Items.BRICK)
                             || stack.is(Items.NETHER_BRICK) || stack.is(SmelteryModule.item("seared_brick"));
                 };
-                CASTING.add(casting(false, pattern, SmelteryFluids.get(fluid), amount,
-                        new ItemStack(SmelteryModule.item("cast_" + form)), true, true));
+                var recipe = casting(false, pattern, SmelteryFluids.get(fluid), amount,
+                        new ItemStack(SmelteryModule.item("cast_" + form)), true, true);
+                if (form.equals("plate") || form.equals("gear")) {
+                    // 让 JEI 枚举通用铸模的同时，仍优先使用原先注册的具体配方。
+                    CASTING.addFirst(recipe);
+                } else {
+                    CASTING.add(recipe);
+                }
             }
             CASTING.add(casting(false, ItemStack::isEmpty, SmelteryFluids.get(fluid), amount,
                     new ItemStack(SmelteryModule.item("cast_blank")), false, false));
@@ -251,8 +261,8 @@ public final class SmelteryRecipes {
                 int cost = Math.round(part.cost() * INGOT);
                 MELTING.add(melting(stack -> stack.is(output.getItem()) && TinkerDataComponents.getMaterialTag(stack).getString(PART_MATERIAL).equals(name), SmelteryFluids.get(name), cost));
                 CASTING.add(casting(false, castPredicate("cast_" + part.id()), SmelteryFluids.get(name), cost, output, false, false));
-                CASTING.add(casting(false, stack -> com.gctn.tconstruct.Config.CLAY_CASTS.get() && stack.is(SmelteryModule.item("clay_cast_" + part.id())),
-                        SmelteryFluids.get(name), cost, output, true, false));
+                CASTING.add(casting(false, castPredicate("clay_cast_" + part.id()),
+                        SmelteryFluids.get(name), cost, output, true, false).requiring(CastingOption.CLAY_CASTS));
             }
             // 弩箭核心必须先有箭杆，再包覆可浇筑材料。
             for (var shaft : TinkerMaterials.materials) {
@@ -274,8 +284,8 @@ public final class SmelteryRecipes {
                 CASTING.add(casting(false, stack -> stack.is(item), SmelteryFluids.get(fluid), fluid.equals("gold") ? 288 : 144,
                         new ItemStack(SmelteryModule.item("cast_" + part.id())), true, true));
             }
-            CASTING.add(casting(false, stack -> com.gctn.tconstruct.Config.CLAY_CASTS.get() && stack.is(item),
-                    SmelteryFluids.get("clay"), 288, new ItemStack(SmelteryModule.item("clay_cast_" + part.id())), true, true));
+            CASTING.add(casting(false, stack -> stack.is(item), SmelteryFluids.get("clay"), 288,
+                    new ItemStack(SmelteryModule.item("clay_cast_" + part.id())), true, true).requiring(CastingOption.CLAY_CASTS));
         }
         CASTING.add(casting(false, stack -> stack.is(Tags.Items.BONES), SmelteryFluids.get("blood"), 250,
                 new ItemStack(com.gctn.tconstruct.tools.ToolSupplies.item("bloodbone")), true, false));
@@ -303,6 +313,10 @@ public final class SmelteryRecipes {
     }
 
     public static Melting findMelting(ItemStack stack, Map<Item, Melting> automatic) {
+        return findMelting(stack, automatic, Config.ORE_TO_INGOT_RATIO.get());
+    }
+
+    public static Melting findMelting(ItemStack stack, Map<Item, Melting> automatic, double oreRatio) {
         initialize();
         // Later registrations override built-ins, matching integrations' ability to replace recipes.
         for (int i = MELTING.size() - 1; i >= 0; i--) {
@@ -311,12 +325,12 @@ public final class SmelteryRecipes {
                 if (recipe.ore()) {
                     // 先计算单个粗矿的取整产量，确保打包熔炼和逐个熔炼的产量完全一致。
                     double base = recipe.output.getAmount() / (2.0 * recipe.oreUnits());
-                    int amount = oreYield(base) * recipe.oreUnits();
+                    int amount = oreYield(base, oreRatio) * recipe.oreUnits();
                     return melting(recipe.input, recipe.output.getFluid(), amount);
                 }
                 if (recipe == stoneMelting) {
                     // 怀古只让石头的熔炼门槛随矿石倍率变化，产量始终是一块焦黑砖的量。
-                    return new Melting(recipe.input, recipe.output, temperature(recipe.output.getFluid(), oreYield(INGOT)));
+                    return new Melting(recipe.input, recipe.output, temperature(recipe.output.getFluid(), oreYield(INGOT, oreRatio)));
                 }
                 return recipe;
             }
@@ -328,7 +342,7 @@ public final class SmelteryRecipes {
                 Fluid stone = SmelteryFluids.get("stone");
                 int cost = Math.round(part.cost() * INGOT);
                 // 怀古按每份材料回收半锭焦黑石，热量则按原部件用料和矿石倍率计算。
-                int heatAmount = oreYield(cost);
+                int heatAmount = oreYield(cost, oreRatio);
                 return new Melting(input -> input.is(part.item().get())
                         && TinkerMaterials.getMaterial(TinkerDataComponents.getMaterialTag(input).getString(PART_MATERIAL)) == TinkerMaterials.stone,
                         new FluidStack(stone, cost / 2), temperature(stone, heatAmount));
@@ -342,8 +356,8 @@ public final class SmelteryRecipes {
         return stack.is(Items.DIRT) || stack.is(Items.COARSE_DIRT) || stack.is(Items.PODZOL);
     }
 
-    private static int oreYield(double base) {
-        return (int) (base * Config.ORE_TO_INGOT_RATIO.get());
+    private static int oreYield(double base, double oreRatio) {
+        return (int) (base * oreRatio);
     }
 
     public static Fuel fuel(FluidStack stack) {
@@ -368,16 +382,21 @@ public final class SmelteryRecipes {
     }
 
     public static Casting findCasting(boolean basin, ItemStack cast, Fluid fluid) {
+        return findCasting(basin, cast, fluid, Config.ORE_TO_INGOT_RATIO.get(), CastingOption::configured);
+    }
+
+    public static Casting findCasting(boolean basin, ItemStack cast, Fluid fluid, double oreRatio,
+                                      Predicate<CastingOption> enabled) {
         initialize();
         if (!basin && cast.is(Items.BUCKET) && fluid.getBucket() != Items.AIR) {
             return new Casting(false, stack -> stack.is(Items.BUCKET), fluid, 1000, new ItemStack(fluid.getBucket()), 5, true, false);
         }
         for (int i = CASTING.size() - 1; i >= 0; i--) {
             Casting recipe = CASTING.get(i);
-            if (recipe.basin == basin && recipe.fluid == fluid && recipe.cast.test(cast)) {
+            if (recipe.basin == basin && recipe.fluid == fluid && enabled.test(recipe.option) && recipe.cast.test(cast)) {
                 if (recipe == obsidianBasin) {
                     // 回铸与熔出共用同一倍率，避免改配置后重复熔铸增产。
-                    int amount = oreYield(INGOT);
+                    int amount = oreYield(INGOT, oreRatio);
                     return amount == recipe.amount ? recipe
                             : casting(basin, recipe.cast, fluid, amount, recipe.output, recipe.consumeCast, recipe.switchOutputs);
                 }
@@ -388,16 +407,7 @@ public final class SmelteryRecipes {
                 if (!output.isEmpty()) {
                     return ItemStack.matches(recipe.output, output) ? recipe
                             : new Casting(recipe.basin, recipe.cast, recipe.fluid, recipe.amount, output,
-                                    recipe.time, recipe.consumeCast, recipe.switchOutputs);
-                }
-            }
-        }
-        if (!basin && (fluid == SmelteryFluids.get("gold") || fluid == SmelteryFluids.get("alubrass") || fluid == SmelteryFluids.get("brass"))) {
-            for (String form : new String[]{"plate", "gear"}) {
-                if (BuiltInRegistries.ITEM.getKey(cast.getItem()).getPath().endsWith("_" + form)
-                        || cast.getTags().anyMatch(tag -> tag.location().getPath().startsWith(form + "s/"))) {
-                    return casting(false, stack -> true, fluid, fluid == SmelteryFluids.get("gold") ? 288 : 144,
-                            new ItemStack(SmelteryModule.item("cast_" + form)), true, true);
+                                    recipe.time, recipe.consumeCast, recipe.switchOutputs, recipe.option);
                 }
             }
         }
@@ -524,8 +534,29 @@ public final class SmelteryRecipes {
         }
     }
 
+    public enum CastingOption {
+        ALWAYS, CLAY_CASTS, BRICK_CASTING, STEEL_ALLOY;
+
+        private boolean configured() {
+            return switch (this) {
+                case ALWAYS -> true;
+                case CLAY_CASTS -> Config.CLAY_CASTS.get();
+                case BRICK_CASTING -> Config.ALLOW_BRICK_CASTING.get();
+                case STEEL_ALLOY -> Config.STEEL_ALLOY.get();
+            };
+        }
+    }
+
     public record Casting(boolean basin, Predicate<ItemStack> cast, Fluid fluid, int amount, ItemStack output,
-                          int time, boolean consumeCast, boolean switchOutputs) {
+                          int time, boolean consumeCast, boolean switchOutputs, CastingOption option) {
+        public Casting(boolean basin, Predicate<ItemStack> cast, Fluid fluid, int amount, ItemStack output,
+                       int time, boolean consumeCast, boolean switchOutputs) {
+            this(basin, cast, fluid, amount, output, time, consumeCast, switchOutputs, CastingOption.ALWAYS);
+        }
+
+        public Casting requiring(CastingOption option) {
+            return new Casting(basin, cast, fluid, amount, output, time, consumeCast, switchOutputs, option);
+        }
     }
 
     public record Fuel(Fluid fluid, int amount, int duration) {
@@ -541,7 +572,11 @@ public final class SmelteryRecipes {
 
     public record Alloy(FluidStack output, List<FluidStack> inputs) {
         public boolean enabled() {
-            return !output.is(SmelteryFluids.get("obsidian")) || Config.OBSIDIAN_ALLOY.get();
+            return enabled(Config.OBSIDIAN_ALLOY.get());
+        }
+
+        public boolean enabled(boolean obsidianAlloy) {
+            return obsidianAlloy || !output.is(SmelteryFluids.get("obsidian"));
         }
 
         public Alloy {

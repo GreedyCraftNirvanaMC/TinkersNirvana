@@ -9,6 +9,7 @@ import com.gctn.tconstruct.smeltery.SmelteryModule;
 import com.gctn.tconstruct.smeltery.client.SmelteryScreen;
 import com.gctn.tconstruct.smeltery.client.TinkerTankScreen;
 import com.gctn.tconstruct.common.network.EntityRecipeSync;
+import com.gctn.tconstruct.common.network.RecipeOptionsSync;
 import com.gctn.tconstruct.library.TinkerMaterials;
 import com.gctn.tconstruct.tables.WorkshopModule;
 import com.gctn.tconstruct.tables.block.TableBlocks;
@@ -74,18 +75,17 @@ public final class TinkerJeiPlugin implements IModPlugin {
     @Override public void registerRecipes(IRecipeRegistration registration) {
         var minecraft = Minecraft.getInstance();
         var level = minecraft.level;
-        if (level == null) { return; }
-        var catalog = RecipeCatalog.create(level.getRecipeManager(), level.registryAccess());
+        var connection = minecraft.getConnection();
+        if (level == null || connection == null) { return; }
+        var options = RecipeOptionsSync.forConnection(connection.getConnection());
+        var catalog = RecipeCatalog.create(level.getRecipeManager(), level.registryAccess(), options);
         for (var kind : RecipeCatalog.Kind.values()) {
             registration.addRecipes(ProcessingCategory.type(kind), catalog.get(kind));
         }
         MaterialCategory.collect(catalog).forEach((kind, recipes) -> registration.addRecipes(kind.type(), recipes));
-        var connection = minecraft.getConnection();
-        if (connection != null) {
-            var entities = EntityRecipeSync.recipes(connection.getConnection());
-            registration.addRecipes(EntityMeltingCategory.TYPE, EntityMeltingCategory.displays(entities.melting()));
-            registration.addRecipes(BeheadingCategory.TYPE, BeheadingCategory.displays(entities.beheading()));
-        }
+        var entities = EntityRecipeSync.recipes(connection.getConnection());
+        registration.addRecipes(EntityMeltingCategory.TYPE, EntityMeltingCategory.displays(entities.melting()));
+        registration.addRecipes(BeheadingCategory.TYPE, BeheadingCategory.displays(entities.beheading()));
     }
 
     @Override public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
@@ -169,6 +169,7 @@ public final class TinkerJeiPlugin implements IModPlugin {
         for (var table : WorkshopModule.BLOCKS.values()) {
             registration.registerSubtypeInterpreter(table.get().asItem(), tableSubtype);
         }
+        registration.registerSubtypeInterpreter(TableBlocks.TOOL_STATION.get().asItem(), tableSubtype);
         registration.registerSubtypeInterpreter(TableBlocks.TOOL_FORGE.get().asItem(), tableSubtype);
         registration.registerSubtypeInterpreter(RemainingGadgets.ITEM_RACK.get().asItem(), tableSubtype);
         registration.registerSubtypeInterpreter(RemainingGadgets.DRYING_RACK.get().asItem(), tableSubtype);

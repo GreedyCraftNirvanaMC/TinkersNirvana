@@ -1,7 +1,7 @@
 package com.gctn.tconstruct.compat.jei;
 
-import com.gctn.tconstruct.Config;
 import com.gctn.tconstruct.api.TinkerContent;
+import com.gctn.tconstruct.common.network.RecipeOptionsSync;
 import com.gctn.tconstruct.gadgets.RemainingGadgets;
 import com.gctn.tconstruct.init.TinkerDataComponents;
 import com.gctn.tconstruct.library.TinkerMaterials;
@@ -62,20 +62,22 @@ final class RecipeCatalog {
 
     private static final String TEXT = "jei.tconsnirvana.";
     private final Map<Kind, List<Display>> entries = new EnumMap<>(Kind.class);
+    private final RecipeOptionsSync.Options options;
 
-    private RecipeCatalog() {
+    private RecipeCatalog(RecipeOptionsSync.Options options) {
+        this.options = options;
         for (Kind kind : Kind.values()) { entries.put(kind, new ArrayList<>()); }
     }
 
-    static RecipeCatalog create(RecipeManager recipes, HolderLookup.Provider registries) {
+    static RecipeCatalog create(RecipeManager recipes, HolderLookup.Provider registries, RecipeOptionsSync.Options options) {
         SmelteryRecipes.initialize();
         TinkerContent.installCastingRecipes();
-        var catalog = new RecipeCatalog();
+        var catalog = new RecipeCatalog(options);
         var candidates = getCandidates();
-        catalog.addMelting(candidates, SmelteryRecipeEvents.inferAutomaticMelting(recipes, registries));
+        catalog.addMelting(candidates, SmelteryRecipeEvents.inferAutomaticMelting(recipes, registries, options.meltingIgnore()));
         catalog.addCasting(candidates);
         for (var alloy : SmelteryRecipes.ALLOYS) {
-            if (!alloy.enabled()) { continue; }
+            if (!alloy.enabled(options.obsidianAlloy())) { continue; }
             catalog.add(Kind.ALLOYING, alloy.inputs().stream().map(Ingredient::fluid).toList(),
                     List.of(Ingredient.fluid(alloy.output())), Component.empty());
         }
@@ -86,9 +88,9 @@ final class RecipeCatalog {
         }
         for (var holder : recipes.getAllRecipesFor(RemainingGadgets.DRYING_TYPE.get())) {
             var recipe = holder.value();
-            if (!recipe.leather() || Config.LEATHER_DRYING.get()) {
+            if (!recipe.leather() || options.leatherDrying()) {
                 catalog.add(Kind.DRYING, List.of(Ingredient.items(List.of(recipe.ingredient().getItems()))),
-                        List.of(Ingredient.item(recipe.result().copy())), Component.translatable(TEXT + "time", recipe.duration()));
+                        List.of(Ingredient.item(recipe.result().copy())), Component.translatable(TEXT + "time", recipe.duration(options.dryingMultiplier())));
             }
         }
         catalog.addParts(candidates);
@@ -105,7 +107,7 @@ final class RecipeCatalog {
         Map<Item, List<ItemStack>> parts = new HashMap<>();
         for (var part : AntiqueParts.entries().values()) {
             for (Material material : TinkerMaterials.materials) {
-                if (!material.isHidden() && (material.isCraftable() || material.isCastable())) {
+                if (!material.isHidden() && (material.isCraftable(false) || material.isCastable())) {
                     ItemStack stack = part.create(material);
                     if (!stack.isEmpty()) { parts.computeIfAbsent(stack.getItem(), item -> new ArrayList<>()).add(stack); }
                 }
@@ -131,7 +133,7 @@ final class RecipeCatalog {
     private void addMelting(List<ItemStack> candidates, Map<Item, SmelteryRecipes.Melting> automatic) {
         Map<MeltingKey, List<ItemStack>> groups = new LinkedHashMap<>();
         for (ItemStack stack : candidates) {
-            var recipe = SmelteryRecipes.findMelting(stack, automatic);
+            var recipe = SmelteryRecipes.findMelting(stack, automatic, options.oreRatio());
             if (recipe == null || recipe.output().isEmpty()) { continue; }
             var output = recipe.output();
             var key = new MeltingKey(output.getFluid(), output.getAmount(), output.getComponentsPatch(), recipe.temperature());
@@ -152,6 +154,7 @@ final class RecipeCatalog {
         Set<CastQuery> shown = new HashSet<>();
         // 先用已注册的谓词找候选，再查询实际生效规则，避免展示被后注册配方覆盖的产物。
         for (var recipe : SmelteryRecipes.CASTING) {
+            if (!castingEnabled(recipe.option())) { continue; }
             if (recipe.cast().test(ItemStack.EMPTY)) {
                 addCast(groups, shown, recipe.basin(), recipe.fluid(), ItemStack.EMPTY);
             }
@@ -184,15 +187,24 @@ final class RecipeCatalog {
         });
     }
 
-    private static void addCast(Map<CastingKey, List<ItemStack>> groups, Set<CastQuery> shown,
+    private void addCast(Map<CastingKey, List<ItemStack>> groups, Set<CastQuery> shown,
                                 boolean basin, Fluid fluid, ItemStack cast) {
         if (cast == null || !shown.add(new CastQuery(basin, fluid, cast))) { return; }
-        var rule = SmelteryRecipes.findCasting(basin, cast, fluid);
+        var rule = SmelteryRecipes.findCasting(basin, cast, fluid, options.oreRatio(), this::castingEnabled);
         if (rule == null || rule.amount() <= 0 || rule.output().isEmpty()) { return; }
         var output = rule.output();
         var key = new CastingKey(basin, fluid, rule.amount(), rule.time(), rule.consumeCast(), !cast.isEmpty(),
                 output.getItem(), output.getCount(), output.getComponentsPatch());
         groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(cast);
+    }
+
+    private boolean castingEnabled(SmelteryRecipes.CastingOption option) {
+        return switch (option) {
+            case ALWAYS -> true;
+            case CLAY_CASTS -> options.clayCasts();
+            case BRICK_CASTING -> options.brickCasting();
+            case STEEL_ALLOY -> options.steelAlloy();
+        };
     }
 
     private record PartYield(int count, int shards) {}
@@ -201,7 +213,7 @@ final class RecipeCatalog {
         Map<Material, List<ItemStack>> inputs = new LinkedHashMap<>();
         for (ItemStack stack : candidates) {
             var match = MaterialInputs.match(stack);
-            if (match != null && match.material().isCraftable() && !match.material().isHidden()) {
+            if (match != null && match.material().isCraftable(options.craftCastable()) && !match.material().isHidden()) {
                 inputs.computeIfAbsent(match.material(), ignored -> new ArrayList<>()).add(stack);
             }
         }
@@ -218,7 +230,7 @@ final class RecipeCatalog {
                 Map<PartYield, PartBuilderRecipes.Plan> plans = new HashMap<>();
                 for (ItemStack stack : stacks) {
                     inventory.setItem(1, stack.copyWithCount(stack.getMaxStackSize()));
-                    var plan = PartBuilderRecipes.planWithRemainder(inventory);
+                    var plan = PartBuilderRecipes.planWithRemainder(inventory, options.craftCastable());
                     if (plan == null) { continue; }
                     var key = new PartYield(plan.counts()[1], plan.remainder().getCount());
                     groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(stack.copyWithCount(key.count()));

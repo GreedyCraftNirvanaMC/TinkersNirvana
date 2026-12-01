@@ -5,6 +5,7 @@
  */
 package com.gctn.tconstruct.api;
 
+import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes;
 import com.gctn.tconstruct.library.TinkerMaterials;
 import com.gctn.tconstruct.library.materials.Material;
 import com.gctn.tconstruct.library.materials.MaterialInputs;
@@ -125,8 +126,8 @@ public final class TinkerContent {
                 com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.CASTING.add(com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.casting(false,
                         stack -> stack.is(com.gctn.tconstruct.smeltery.SmelteryModule.item("cast_" + part.id())), fluid, amount, output, false, false));
                 com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.CASTING.add(com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.casting(false,
-                        stack -> com.gctn.tconstruct.Config.CLAY_CASTS.get() && stack.is(com.gctn.tconstruct.smeltery.SmelteryModule.item("clay_cast_" + part.id())),
-                        fluid, amount, output, true, false));
+                        stack -> stack.is(com.gctn.tconstruct.smeltery.SmelteryModule.item("clay_cast_" + part.id())),
+                        fluid, amount, output, true, false).requiring(SmelteryRecipes.CastingOption.CLAY_CASTS));
             }
             INSTALLED_CASTING.add(material);
         }
