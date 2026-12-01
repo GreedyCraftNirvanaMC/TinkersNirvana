@@ -5,6 +5,7 @@
  */
 package com.gctn.tconstruct.smeltery.client;
 
+import com.gctn.tconstruct.smeltery.network.SmelteryNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
@@ -12,6 +13,8 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.util.List;
 import java.util.Optional;
@@ -50,6 +53,19 @@ public final class SmelteryRendering {
     }
 
     public record FluidLayer(int index, FluidStack fluid, Rect2i area) {}
+
+    static void selectFluid(int menuId, FluidLayer layer) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null) {
+            return;
+        }
+        // 旧版服务端没有流体标识包，保留原有索引协议作为回退。
+        if (NetworkRegistry.hasChannel(connection, SmelteryNetwork.SelectFluidByStack.TYPE.id())) {
+            PacketDistributor.sendToServer(new SmelteryNetwork.SelectFluidByStack(menuId, layer.fluid().copyWithAmount(1)));
+        } else {
+            PacketDistributor.sendToServer(new SmelteryNetwork.SelectFluid(menuId, layer.index()));
+        }
+    }
 
     static Optional<FluidLayer> fluidLayerAt(List<FluidStack> fluids, int[] heights, Rect2i tank, double x, double y) {
         int bottom = tank.getY() + tank.getHeight();

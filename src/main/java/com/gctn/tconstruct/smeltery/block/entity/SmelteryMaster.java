@@ -18,11 +18,11 @@ public interface SmelteryMaster {
 
     void requestCheck();
 
-    default void assignComponents(Level level, List<BlockPos> blocks) {
+    default void assignComponents(Level level, List<BlockPos> blocks, boolean reformed) {
         // 尺寸不变也可能更换了排液口或顶板，必须为新创建的组成方块恢复归属。
         for (BlockPos pos : blocks) {
             if (level.getBlockEntity(pos) instanceof SmelteryComponentBlockEntity component) {
-                component.assign(getBlockPos());
+                component.assign(getBlockPos(), reformed);
             }
         }
     }

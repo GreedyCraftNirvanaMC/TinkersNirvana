@@ -38,6 +38,7 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 public class SmelteryBlockEntity extends BaseContainerBlockEntity implements HeatingContainer, FluidSmelteryMaster {
     public static final int CAPACITY_PER_BLOCK = 144 * 8;
@@ -45,12 +46,14 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     private int[] heat = new int[0];
     private int[] required = new int[0];
     private SmelteryStructure structure;
+    private Set<BlockPos> members = Set.of();
     private BlockPos min;
     private BlockPos max;
     private boolean active;
     private boolean heating;
     private boolean needsCheck = true;
     private boolean dirty;
+    private boolean liquidsDirty;
     private int tick;
     private int fullCheck;
     private int insideCheck;
@@ -60,7 +63,7 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     private boolean needsFuel;
     private FluidStack currentFuel = FluidStack.EMPTY;
     private BlockPos currentTank;
-    public final SmelteryTank liquids = new SmelteryTank(this::changed);
+    public final SmelteryTank liquids = new SmelteryTank(this::liquidsChanged);
     private final IItemHandler itemHandler = new InvWrapper(this);
 
     public SmelteryBlockEntity(BlockPos pos, BlockState state) {
@@ -96,6 +99,12 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
             level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
         }
+        if (liquidsDirty) {
+            liquidsDirty = false;
+            if (structure != null) {
+                updateDrainComparators(level, structure.blocks());
+            }
+        }
         tick = (tick + 1) % 20;
     }
 
@@ -110,17 +119,18 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
             return;
         }
         if (found.equals(structure) && active) {
-            assignComponents(level, found.blocks());
+            assignComponents(level, found.blocks(), false);
             return;
         }
         releaseComponents();
         structure = found;
+        members = Set.copyOf(found.blocks());
         min = found.min();
         max = found.max();
         active = true;
         resize(found.size());
         liquids.setCapacity(found.size() * CAPACITY_PER_BLOCK);
-        assignComponents(level, found.blocks());
+        assignComponents(level, found.blocks(), true);
         level.setBlock(worldPosition, getBlockState().setValue(SmelteryBlock.ACTIVE, true), 3);
         level.invalidateCapabilities(worldPosition);
         changed();
@@ -156,6 +166,8 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
         active = false;
         heating = false;
         structure = null;
+        members = Set.of();
+        min = max = null;
         resize(0);
         // Antique retains molten contents across invalidation and rejects further filling at zero capacity.
         liquids.setCapacity(0);
@@ -203,11 +215,11 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     }
 
     public boolean contains(BlockPos pos) {
-        return active() && structure != null && structure.blocks().contains(pos);
+        return active() && members.contains(pos);
     }
 
     public boolean active() {
-        return active && (level == null || level.isClientSide || structure != null);
+        return active && !isRemoved() && (level == null || level.isClientSide || structure != null);
     }
 
     public boolean heating() {
@@ -400,6 +412,11 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     public void changed() {
         setChanged();
         dirty = true;
+    }
+
+    private void liquidsChanged() {
+        liquidsDirty = true;
+        changed();
     }
 
     @Override

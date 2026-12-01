@@ -52,11 +52,7 @@ public class TinkerTankBlockEntity extends BlockEntity implements MenuProvider, 
             dirty = false;
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
             if (structure != null) {
-                for (BlockPos pos : structure.blocks()) {
-                    if (level.getBlockState(pos).getBlock() instanceof SmelteryBlock block && block.kind == SmelteryBlock.Kind.DRAIN) {
-                        level.updateNeighbourForOutputSignal(pos, block);
-                    }
-                }
+                updateDrainComparators(level, structure.blocks());
             }
         }
     }
@@ -75,7 +71,7 @@ public class TinkerTankBlockEntity extends BlockEntity implements MenuProvider, 
         TinkerTankStructure found = TinkerTankStructure.detect(level, worldPosition,
                 getBlockState().getValue(SmelteryBlock.FACING).getOpposite());
         if (found != null && active() && found.equals(structure)) {
-            assignComponents(level, found.blocks());
+            assignComponents(level, found.blocks(), false);
             return;
         }
         if (found == null && !active && structure == null) {
@@ -90,7 +86,7 @@ public class TinkerTankBlockEntity extends BlockEntity implements MenuProvider, 
         // 原版失效时使用空尺寸计算占位容量，但排液口必须停止访问这些储液。
         liquids.setCapacity(found == null ? 32000 : found.capacity());
         if (found != null) {
-            assignComponents(level, found.blocks());
+            assignComponents(level, found.blocks(), true);
         }
         level.setBlock(worldPosition, getBlockState().setValue(SmelteryBlock.ACTIVE, active), 3);
         changed();

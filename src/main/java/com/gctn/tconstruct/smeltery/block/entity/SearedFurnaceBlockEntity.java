@@ -119,7 +119,7 @@ public class SearedFurnaceBlockEntity extends BaseContainerBlockEntity implement
         SearedFurnaceStructure found = SearedFurnaceStructure.detect(level, worldPosition,
                 getBlockState().getValue(SmelteryBlock.FACING).getOpposite());
         if (found != null && active() && found.equals(structure)) {
-            assignComponents(level, found.blocks());
+            assignComponents(level, found.blocks(), false);
             return;
         }
         if (found == null && !active && structure == null && items.size() == 9) {
@@ -134,7 +134,7 @@ public class SearedFurnaceBlockEntity extends BaseContainerBlockEntity implement
         // 原版失效时仍保留九个基础槽，超出的物品掉落到控制器外侧。
         resize(found == null ? 9 : found.slots());
         if (found != null) {
-            assignComponents(level, found.blocks());
+            assignComponents(level, found.blocks(), false);
         }
         level.setBlock(worldPosition, getBlockState().setValue(SmelteryBlock.ACTIVE, active), 3);
         changed();

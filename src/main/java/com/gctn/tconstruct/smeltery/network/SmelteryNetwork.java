@@ -7,15 +7,21 @@ package com.gctn.tconstruct.smeltery.network;
 
 import com.gctn.tconstruct.TinkersNirvana;
 import com.gctn.tconstruct.smeltery.SmelteryFluids;
+import com.gctn.tconstruct.smeltery.SmelteryTank;
 import com.gctn.tconstruct.smeltery.menu.SmelteryMenu;
 import com.gctn.tconstruct.smeltery.menu.TinkerTankMenu;
 import com.gctn.tconstruct.smeltery.block.entity.FluidSmelteryMaster;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+import javax.annotation.Nullable;
 
 @EventBusSubscriber(modid = TinkersNirvana.MODID)
 public final class SmelteryNetwork {
@@ -43,16 +49,31 @@ public final class SmelteryNetwork {
             }
         });
         registrar.playToServer(SelectFluid.TYPE, SelectFluid.CODEC, (packet, context) -> {
-            // A packet carries the menu ID, not a world position that could target an arbitrary tank.
-            if (context.player().containerMenu instanceof SmelteryMenu menu && menu.containerId == packet.menuId
-                    && menu.stillValid(context.player()) && menu.controller instanceof FluidSmelteryMaster controller) {
-                controller.liquids().moveToBottom(packet.fluidIndex);
-            } else if (context.player().containerMenu instanceof TinkerTankMenu menu && menu.containerId == packet.menuId
-                    && menu.stillValid(context.player())) {
-                // 储罐沿用同一选液协议，仍须核对当前菜单及玩家距离。
-                menu.controller.liquids.moveToBottom(packet.fluidIndex);
+            SmelteryTank tank = openTank(context.player(), packet.menuId);
+            if (tank != null) {
+                tank.moveToBottom(packet.fluidIndex);
             }
         });
+        registrar.optional().playToServer(SelectFluidByStack.TYPE, SelectFluidByStack.CODEC, (packet, context) -> {
+            SmelteryTank tank = openTank(context.player(), packet.menuId);
+            if (tank != null) {
+                // 其他玩家或自动化可能在发包途中重排、排空某个液层。
+                // 按流体和组件匹配当前液层，已消失的液体直接忽略。
+                tank.moveToBottom(packet.fluid);
+            }
+        });
+    }
+
+    @Nullable
+    private static SmelteryTank openTank(Player player, int menuId) {
+        var menu = player.containerMenu;
+        if (menu.containerId != menuId || !menu.stillValid(player)) {
+            return null;
+        }
+        if (menu instanceof SmelteryMenu smeltery && smeltery.controller instanceof FluidSmelteryMaster controller) {
+            return controller.liquids();
+        }
+        return menu instanceof TinkerTankMenu tank ? tank.controller.liquids : null;
     }
 
     public record Scroll(int menuId, int row) implements CustomPacketPayload {
@@ -91,6 +112,18 @@ public final class SmelteryNetwork {
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SelectFluidByStack(int menuId, FluidStack fluid) implements CustomPacketPayload {
+        public static final Type<SelectFluidByStack> TYPE = new Type<>(SmelteryFluids.id("select_smeltery_fluid_by_stack"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SelectFluidByStack> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, SelectFluidByStack::menuId,
+                FluidStack.STREAM_CODEC, SelectFluidByStack::fluid, SelectFluidByStack::new);
+
+        @Override
+        public Type<SelectFluidByStack> type() {
             return TYPE;
         }
     }

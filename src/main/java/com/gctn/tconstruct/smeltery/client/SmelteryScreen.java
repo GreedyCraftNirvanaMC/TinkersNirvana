@@ -9,7 +9,6 @@ import com.gctn.tconstruct.smeltery.SmelteryFluids;
 import com.gctn.tconstruct.smeltery.SmelteryTank;
 import com.gctn.tconstruct.smeltery.block.entity.FluidSmelteryMaster;
 import com.gctn.tconstruct.smeltery.menu.SmelteryMenu;
-import com.gctn.tconstruct.smeltery.network.SmelteryNetwork;
 import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
@@ -19,7 +18,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -239,9 +237,9 @@ public class SmelteryScreen extends AbstractContainerScreen<SmelteryMenu> {
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         if (button == 0) {
-            int fluid = fluidLayerAt(x, y).map(SmelteryRendering.FluidLayer::index).orElse(-1);
-            if (fluid >= 0) {
-                PacketDistributor.sendToServer(new SmelteryNetwork.SelectFluid(menu.containerId, fluid));
+            var layer = fluidLayerAt(x, y);
+            if (layer.isPresent()) {
+                SmelteryRendering.selectFluid(menu.containerId, layer.get());
                 return true;
             }
             int sx = leftPos - menu.sideWidth + 79;

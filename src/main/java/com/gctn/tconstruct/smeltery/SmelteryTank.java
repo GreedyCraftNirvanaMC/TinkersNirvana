@@ -39,13 +39,26 @@ public final class SmelteryTank implements IFluidHandler {
 
     public void setCapacity(int capacity) {
         // A smaller structure retains its liquids, even when over capacity; only new filling stops.
-        this.capacity = Math.max(0, capacity);
+        int next = Math.max(0, capacity);
+        if (this.capacity != next) {
+            this.capacity = next;
+            changed.run();
+        }
     }
 
     public void moveToBottom(int index) {
-        if (index >= 0 && index < fluids.size()) {
+        if (index > 0 && index < fluids.size()) {
             fluids.add(0, fluids.remove(index));
             changed.run();
+        }
+    }
+
+    public void moveToBottom(FluidStack selected) {
+        for (int i = 0; i < fluids.size(); i++) {
+            if (FluidStack.isSameFluidSameComponents(fluids.get(i), selected)) {
+                moveToBottom(i);
+                return;
+            }
         }
     }
 

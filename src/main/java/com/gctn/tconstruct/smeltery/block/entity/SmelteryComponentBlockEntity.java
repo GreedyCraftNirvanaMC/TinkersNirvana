@@ -101,9 +101,13 @@ public class SmelteryComponentBlockEntity extends BlockEntity {
         return level.getBlockEntity(masterPos) instanceof SmelteryMaster controller && controller.contains(worldPosition) ? controller : null;
     }
 
-    public void assign(BlockPos pos) {
+    public void assign(BlockPos pos, boolean reformed) {
         if (!pos.equals(masterPos)) {
             masterPos = pos;
+            level.invalidateCapabilities(worldPosition);
+            changed();
+        } else if (reformed && kind() == SmelteryBlock.Kind.DRAIN) {
+            // 从存档恢复时位置没变，但控制器刚从未成形变为可用。管道可能已缓存空能力。
             level.invalidateCapabilities(worldPosition);
             changed();
         }

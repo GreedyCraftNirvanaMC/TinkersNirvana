@@ -8,7 +8,6 @@ package com.gctn.tconstruct.smeltery.client;
 import com.gctn.tconstruct.Config;
 import com.gctn.tconstruct.smeltery.SmelteryFluids;
 import com.gctn.tconstruct.smeltery.menu.TinkerTankMenu;
-import com.gctn.tconstruct.smeltery.network.SmelteryNetwork;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
@@ -16,7 +15,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -103,7 +101,7 @@ public class TinkerTankScreen extends AbstractContainerScreen<TinkerTankMenu> {
         if (button == 0) {
             var layer = fluidLayerAt(x, y);
             if (layer.isPresent()) {
-                PacketDistributor.sendToServer(new SmelteryNetwork.SelectFluid(menu.containerId, layer.get().index()));
+                SmelteryRendering.selectFluid(menu.containerId, layer.get());
                 return true;
             }
         }
