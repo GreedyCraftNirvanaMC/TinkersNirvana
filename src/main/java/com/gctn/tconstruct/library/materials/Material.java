@@ -122,7 +122,11 @@ public class Material {
     }
 
     public boolean isCraftable() {
-        return craftable || (castable && com.gctn.tconstruct.Config.CRAFT_CASTABLE_MATERIALS.get());
+        return craftable || castable && com.gctn.tconstruct.Config.CRAFT_CASTABLE_MATERIALS.get();
+    }
+
+    public boolean isCraftable(boolean allowCastable) {
+        return craftable || castable && allowCastable;
     }
 
     public boolean isCastable() {

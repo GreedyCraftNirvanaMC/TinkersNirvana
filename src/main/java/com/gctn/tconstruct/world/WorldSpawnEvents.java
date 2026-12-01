@@ -76,6 +76,10 @@ public final class WorldSpawnEvents {
                 || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) {
             return;
         }
+        var spawnState = level.getChunkSource().getLastSpawnState();
+        if (spawnState == null) {
+            return;
+        }
 
         Set<Long> checkedChunks = new HashSet<>();
         Set<Island> islands = new HashSet<>();
@@ -96,7 +100,7 @@ public final class WorldSpawnEvents {
         }
         for (Island island : islands) {
             for (int attempt = 0; attempt < SURFACE_ATTEMPTS && !island.isFull(level); attempt++) {
-                island.trySpawn(level);
+                island.trySpawn(level, spawnState);
             }
         }
     }
@@ -145,25 +149,33 @@ public final class WorldSpawnEvents {
                     .size() >= Config.ISLAND_SLIME_CAP.get();
         }
 
-        private void trySpawn(ServerLevel level) {
+        private void trySpawn(ServerLevel level, NaturalSpawner.SpawnState spawnState) {
             int x = bounds.minX() + level.random.nextInt(bounds.getXSpan());
             int z = bounds.minZ() + level.random.nextInt(bounds.getZSpan());
             BlockPos top = new BlockPos(x, bounds.maxY() + 1, z);
             var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-            if (chunk == null || !level.isNaturalSpawningAllowed(top) || !playerInRange(level, top)) {
+            if (chunk == null || !level.isNaturalSpawningAllowed(top) || !playerInRange(level, top)
+                    || !level.getWorldBorder().isWithinBounds(chunk.getPos())
+                    || !spawnState.canSpawnForCategory(MobCategory.MONSTER, chunk.getPos())) {
                 return;
             }
 
-            // Sample the island surface directly, then let NaturalSpawner check the group, distance and collisions.
+            // 额外采样只提高命中高空岛面的概率。继续使用本刻原版刷怪的全局、局部上限和生成代价，
+            // 并把生成的史莱姆计入同一状态，避免多座岛屿在一刻内分别绕过数量限制。
             for (int depth = 0; depth <= 3; depth++) {
                 BlockPos pos = top.below(depth);
                 var soil = chunk.getBlockState(pos.below());
-                boolean suitable = soil.is(AntiqueSlime.BLUE_SPAWNABLE) || soil.is(AntiqueSlime.PURPLE_SPAWNABLE);
+                boolean suitable = soil.is(AntiqueSlime.BLUE_SPAWNABLE) || soil.is(AntiqueSlime.PURPLE_SPAWNABLE)
+                        || AntiqueSlime.isSpawnFluid(level, pos, SlimeMobModule.BLUE.get())
+                        || AntiqueSlime.isSpawnFluid(level, pos, SlimeMobModule.PURPLE.get());
                 if (suitable && chunk.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
                     NaturalSpawner.spawnCategoryForPosition(MobCategory.MONSTER, level, chunk, pos,
                             (type, candidate, ignored) -> isIslandSlime(type)
-                                    && bounds.isInside(candidate.below(3)) && playerInRange(level, candidate),
-                            (mob, ignored) -> {});
+                                    && bounds.isInside(candidate.below(3)) && playerInRange(level, candidate)
+                                    && level.getWorldBorder().isWithinBounds(candidate)
+                                    && spawnState.canSpawnForCategory(MobCategory.MONSTER, new ChunkPos(candidate))
+                                    && spawnState.canSpawn(type, candidate, ignored),
+                            spawnState::afterSpawn);
                     return;
                 }
             }

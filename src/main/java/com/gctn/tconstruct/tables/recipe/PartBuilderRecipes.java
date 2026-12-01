@@ -5,6 +5,7 @@
  */
 package com.gctn.tconstruct.tables.recipe;
 
+import com.gctn.tconstruct.Config;
 import com.gctn.tconstruct.library.materials.MaterialInputs;
 import com.gctn.tconstruct.library.TinkerMaterials;
 import com.gctn.tconstruct.library.materials.Material;
@@ -18,18 +19,22 @@ public final class PartBuilderRecipes {
     private PartBuilderRecipes() {}
 
     public static Plan plan(Container container) {
-        return plan(container, false);
+        return plan(container, false, Config.CRAFT_CASTABLE_MATERIALS.get());
     }
 
     public static Plan planWithRemainder(Container container) {
-        return plan(container, true);
+        return planWithRemainder(container, Config.CRAFT_CASTABLE_MATERIALS.get());
     }
 
-    private static Plan plan(Container container, boolean returnShards) {
+    public static Plan planWithRemainder(Container container, boolean allowCastable) {
+        return plan(container, true, allowCastable);
+    }
+
+    private static Plan plan(Container container, boolean returnShards, boolean allowCastable) {
         if (!(container.getItem(0).getItem() instanceof PatternItem) || PatternItem.isBlank(container.getItem(0))) { return null; }
         var part = PatternItem.selected(container.getItem(0));
         if (part.id().equals("bolt_core")) { return null; }
-        if (returnShards) { return planSingle(container, part); }
+        if (returnShards) { return planSingle(container, part, allowCastable); }
         Material material = null;
         float value = 0;
         int[] counts = new int[6];
@@ -37,7 +42,7 @@ public final class PartBuilderRecipes {
             ItemStack input = container.getItem(slot);
             if (input.isEmpty()) { continue; }
             var match = MaterialInputs.match(input);
-            if (match == null || !match.material().isCraftable() || !part.acceptsMaterial(match.material())) { return null; }
+            if (match == null || !match.material().isCraftable(allowCastable) || !part.acceptsMaterial(match.material())) { return null; }
             if (material != null && material != match.material()) { return null; }
             material = match.material();
             while (counts[slot] < input.getCount() && value + 0.0001F < part.cost()) {
@@ -55,13 +60,13 @@ public final class PartBuilderRecipes {
         return new Plan(result, counts);
     }
 
-    private static Plan planSingle(Container container, AntiqueParts.Definition part) {
+    private static Plan planSingle(Container container, AntiqueParts.Definition part, boolean allowCastable) {
         record Input(int slot, int count, MaterialInputs.Match match) {}
         var inputs = new java.util.ArrayList<Input>();
         for (int slot = 1; slot < 6; slot++) {
             ItemStack stack = container.getItem(slot);
             var match = MaterialInputs.match(stack);
-            if (match != null && match.material().isCraftable()) {
+            if (match != null && match.material().isCraftable(allowCastable)) {
                 inputs.add(new Input(slot, stack.getCount(), match));
             }
         }
@@ -80,9 +85,8 @@ public final class PartBuilderRecipes {
             if (value + .0001F < part.cost()) { continue; }
             ItemStack result = part.create(material);
             if (result.isEmpty()) { continue; }
-            float surplus = value - part.cost();
-            int shards = Math.round(surplus * 2);
-            if (Math.abs(surplus - shards * .5F) > .001F) { return null; }
+            // 怀古只返还完整碎片。少于半份的尾料不影响部件产出。
+            int shards = (int) ((value - part.cost() + .0001F) * 2);
             if (shards == 0) { return new Plan(result, counts); }
             ItemStack remainder = AntiqueParts.get("shard").create(material);
             ItemStack existing = container.getItem(6);

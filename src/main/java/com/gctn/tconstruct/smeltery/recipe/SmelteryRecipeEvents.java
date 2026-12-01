@@ -25,6 +25,7 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @EventBusSubscriber(modid = TinkersNirvana.MODID)
@@ -54,6 +55,11 @@ public final class SmelteryRecipeEvents {
 
     /** 从指定配方管理器计算回收规则，使客户端可以预览而无需改写服务端缓存。 */
     public static Map<Item, SmelteryRecipes.Melting> inferAutomaticMelting(RecipeManager recipes, HolderLookup.Provider registries) {
+        return inferAutomaticMelting(recipes, registries, Config.MELTING_IGNORE.get());
+    }
+
+    public static Map<Item, SmelteryRecipes.Melting> inferAutomaticMelting(RecipeManager recipes, HolderLookup.Provider registries,
+                                                                          List<? extends String> ignoredItems) {
         Map<Item, FluidStack> inferred = new HashMap<>();
         for (var holder : recipes.getRecipes()) {
             if (!(holder.value() instanceof CraftingRecipe recipe)) {
@@ -64,7 +70,7 @@ public final class SmelteryRecipeEvents {
                     || SmelteryRecipes.findMelting(output, Map.of()) != null || recipe.isIncomplete()) {
                 continue;
             }
-            FluidStack value = infer(recipe, output.getCount());
+            FluidStack value = infer(recipe, output.getCount(), ignoredItems);
             // 产物没有配方来源。同一物品的所有合成途径必须给出相同的回收量。
             inferred.merge(output.getItem(), value, (previous, next) ->
                     FluidStack.matches(previous, next) ? previous : FluidStack.EMPTY);
@@ -79,14 +85,14 @@ public final class SmelteryRecipeEvents {
         return Map.copyOf(result);
     }
 
-    private static FluidStack infer(CraftingRecipe recipe, int outputCount) {
+    private static FluidStack infer(CraftingRecipe recipe, int outputCount, List<? extends String> ignoredItems) {
         Fluid fluid = null;
         int amount = 0;
         for (var ingredient : recipe.getIngredients()) {
             if (ingredient.isEmpty()) { continue; }
             FluidStack slot = null;
             for (ItemStack input : ingredient.getItems()) {
-                boolean ignore = ignored(input);
+                boolean ignore = ignored(input, ignoredItems);
                 FluidStack value = ignore ? FluidStack.EMPTY : materialValue(input);
                 // 标签可以匹配多种材料；按首个备选项计价会让低价原料变成另一种流体。
                 if (!ignore && value.isEmpty() || slot != null && !FluidStack.matches(slot, value)) {
@@ -104,9 +110,9 @@ public final class SmelteryRecipeEvents {
         return fluid != null && amount >= outputCount ? new FluidStack(fluid, amount / outputCount) : FluidStack.EMPTY;
     }
 
-    private static boolean ignored(ItemStack stack) {
+    private static boolean ignored(ItemStack stack, List<? extends String> ignoredItems) {
         ResourceLocation item = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        for (String entry : Config.MELTING_IGNORE.get()) {
+        for (String entry : ignoredItems) {
             ResourceLocation id = ResourceLocation.tryParse(entry.startsWith("#") ? entry.substring(1) : entry);
             if (id != null && (entry.startsWith("#") ? stack.is(TagKey.create(Registries.ITEM, id)) : item.equals(BuiltInRegistries.ITEM.resolve(id)))) {
                 return true;

@@ -34,11 +34,10 @@ public class TrapdoorRailBlock extends WoodenRailBlock {
 
     @Override
     public void onMinecartPass(BlockState state, Level level, BlockPos pos, AbstractMinecart cart) {
-        if (level.isClientSide || !(cart instanceof Hopper)
-                || cart.getCapability(Capabilities.ItemHandler.ENTITY_AUTOMATION, Direction.DOWN) == null
-                || level.getCapability(Capabilities.ItemHandler.BLOCK, pos.below(), Direction.DOWN) == null) {
+        if (level.isClientSide || !(cart instanceof Hopper)) {
             return;
         }
+        // 保留怀古实际读取的两个能力面。现代只向顶部开放的容器无需同时开放底部。
         var source = cart.getCapability(Capabilities.ItemHandler.ENTITY_AUTOMATION, Direction.UP);
         var target = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.below(), Direction.UP);
         if (source == null || target == null) {
