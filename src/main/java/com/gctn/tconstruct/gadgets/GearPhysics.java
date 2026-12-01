@@ -9,12 +9,14 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -63,6 +65,30 @@ public final class GearPhysics {
         Player player = event.getEntity();
         if (player.level().isClientSide) { if (player.isLocalPlayer()) { bounce(player); } return; }
         carry(player);
+    }
+    @SubscribeEvent
+    private static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
+        Player player = event.getEntity();
+        for (Entity vehicle = player.getVehicle(); vehicle != null; vehicle = vehicle.getVehicle()) {
+            if (vehicle instanceof Player carrier && isCarrying(carrier)) {
+                // 原版会保存并卸载离线玩家的根载具。背负链上的根可能是另一个在线玩家，
+                // 必须在原版保存前解除骑乘，否则连背负者也会被当成载具移出世界。
+                player.stopRiding();
+                break;
+            }
+        }
+        if (player.hasData(SlimeGear.CARRY_STATE) || player.hasEffect(SlimeGear.CARRY)) {
+            // 背负者本身不作为区块实体保存。卸下乘客后，剩余的生物骑乘链由原版保存。
+            player.ejectPassengers();
+            player.removeEffect(SlimeGear.CARRY);
+            player.removeData(SlimeGear.CARRY_STATE);
+        }
+    }
+
+    private static boolean isCarrying(Player player) {
+        return player.isVehicle() && (player.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof PiggybackItem
+                || player.hasEffect(SlimeGear.CARRY)
+                || player.hasData(SlimeGear.CARRY_STATE) && player.getData(SlimeGear.CARRY_STATE).active);
     }
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST) private static void interact(PlayerInteractEvent.EntityInteract event) {
         if (event.getItemStack().getItem() instanceof PiggybackItem pack && event.getTarget() instanceof LivingEntity target) {
