@@ -2,6 +2,7 @@
 package com.gctn.tconstruct.compat.jei;
 
 import com.gctn.tconstruct.Config;
+import com.gctn.tconstruct.common.ConfiguredEntities;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -37,7 +38,7 @@ final class JeiEntityPreview {
         if (previewLevel != client.level) {
             previewLevel = client.level;
             preview = type == EntityType.PLAYER ? null
-                    : type.create(previewLevel) instanceof LivingEntity living ? living : null;
+                    : ConfiguredEntities.createLivingPrototype(type, previewLevel);
         }
         var entity = type == EntityType.PLAYER ? client.player : preview;
         if (entity == null) { return; }

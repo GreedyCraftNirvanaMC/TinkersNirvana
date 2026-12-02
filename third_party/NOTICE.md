@@ -132,3 +132,9 @@ The supplied modern Minecraft iron sword was used as a palette reference.
 The creative-modifier crystal and six status-effect icons are newly drawn
 in GIMP. Tool audio (`frypan_hit`, `toy_squeak`, `charged`, `discharge`,
 `crossbow_reload`, `little_saw`) is copied from the corresponding Antique OGG files.
+
+Tool modifier overlay sprites and tool/state mappings in
+`textures/item/antique_modifiers` and `models/item/antique_modifier_overlays.json`
+are ported from TinkersAntique's `textures/items/*/mod_*` and
+`models/item/modifiers` under LGPL-3.0-only. The composition follows
+`BakedToolModel`, `ModifierModel`, and `ToolModelLoader`.

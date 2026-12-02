@@ -18,6 +18,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.predicates.LootItemKilledByPlayerCondition;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
+import net.neoforged.neoforge.event.enchanting.EnchantedEntityLootEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
@@ -44,6 +46,16 @@ public final class ToolGameplayEvents {
     public static void anvil(net.neoforged.neoforge.event.AnvilUpdateEvent event) {
         if (ToolBuilder.isInfiTool(event.getLeft()) || !com.gctn.tconstruct.Config.REPAIR_TOOLS_ON_ANVILS.get()
                 && (event.getLeft().getItem() instanceof TinkerTools || event.getRight().getItem() instanceof TinkerTools)) { event.setCanceled(true); }
+    }
+
+    @SubscribeEvent
+    public static void projectileLooting(EnchantedEntityLootEvent event) {
+        if (event.getEnchantment().is(Enchantments.LOOTING)
+                && event.getDamageSource().getDirectEntity() instanceof AntiqueProjectile projectile) {
+            // 怀古取命中弹药与正常抢夺等级的较大值，发射器的强化不写入弹药。
+            int ammoLevel = ToolModifiers.level(projectile.getPickupItemStackOrigin(), "luck");
+            event.setEnchantmentLevel(Math.max(event.getEnchantmentLevel(), ammoLevel));
+        }
     }
 
     @SubscribeEvent
@@ -82,7 +94,8 @@ public final class ToolGameplayEvents {
             }
             ToolTraits.forEach(used, (trait, level) -> trait.afterDamage(used, level, attacker, event));
         }
-        if (!projectile.isEmpty() && !(event.getSource().getDirectEntity() instanceof AntiqueProjectile)) {
+        if (!projectile.isEmpty() && (!(event.getSource().getDirectEntity() instanceof AntiqueProjectile antique)
+                || antique.isCrossbowFallbackArrow())) {
             ItemStack used = projectile;
             ToolModifiers.applyExtraKnockback(used, event.getEntity(), attacker);
             ToolTraits.forEach(used, (trait, level) -> trait.afterHit(used, level, event.getEntity(), attacker));

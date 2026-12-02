@@ -3,6 +3,7 @@ package com.gctn.tconstruct.common.network;
 
 import com.gctn.tconstruct.Config;
 import com.gctn.tconstruct.TinkersNirvana;
+import com.gctn.tconstruct.common.ConfiguredEntities;
 import com.gctn.tconstruct.smeltery.SmelteryFluids;
 import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes;
 import com.gctn.tconstruct.tools.HeadDrops;
@@ -106,7 +107,8 @@ public final class EntityRecipeSync {
         List<Beheading> beheading = new ArrayList<>();
         if (!showMelting && !includeBeheading) { return new Snapshot(List.of(), List.of()); }
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-            if (!((type == EntityType.PLAYER ? player : type.create(level)) instanceof LivingEntity entity)) { continue; }
+            LivingEntity entity = type == EntityType.PLAYER ? player : ConfiguredEntities.createLivingPrototype(type, level);
+            if (entity == null) { continue; }
             var id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
             if (showMelting) {
                 FluidStack output = SmelteryRecipes.explicitEntityMelting(entity);

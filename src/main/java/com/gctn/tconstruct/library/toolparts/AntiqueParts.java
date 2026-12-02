@@ -19,6 +19,8 @@ import net.minecraft.world.item.component.CustomData;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -93,8 +95,22 @@ public final class AntiqueParts {
         return PARTS.values().stream().filter(part -> stack.is(part.item().get())).findFirst().orElse(null);
     }
 
+    public static Collection<Definition> creativeOrder() {
+        // 沿用怀古的部件顺序，把附属模组提供的部件接在末尾。
+        var ordered = new LinkedHashSet<Definition>();
+        for (String id : List.of("shard", "sharpening_kit", "pickaxe_head", "shovel_head", "axe_head", "broad_axe_head",
+                "sword_blade", "large_sword_blade", "hammer_head", "excavator_head", "kama_head", "scythe_head",
+                "pan_head", "sign_head", "tool_rod", "tough_tool_rod", "binding", "tough_binding", "wide_guard",
+                "hand_guard", "cross_guard", "large_plate", "knife_blade", "bow_limb", "bow_string",
+                "arrow_head", "arrow_shaft", "fletching", "bolt_core")) {
+            ordered.add(PARTS.get(id));
+        }
+        ordered.addAll(PARTS.values());
+        return ordered;
+    }
+
     public static void addCreativeItems(Collection<ItemStack> output) {
-        for (Definition part : PARTS.values()) {
+        for (Definition part : creativeOrder()) {
             for (Material material : TinkerMaterials.materials) {
                 if (part.id().equals("bolt_core")) {
                     if (!material.hasStats("Shaft")) { continue; }

@@ -16,16 +16,21 @@ import com.gctn.tconstruct.library.utils.Tags;
 import com.gctn.tconstruct.tools.*;
 import com.gctn.tconstruct.tools.tools.AntiqueTool;
 import com.gctn.tconstruct.tools.traits.ToolTraits;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
@@ -38,8 +43,9 @@ public final class AntiqueToolClient {
     public static void colors(RegisterColorHandlersEvent.Item event) {
         for (var entry : AntiqueTools.entries().values()) {
             event.register((stack, tint) -> {
-                if (tint < 0 || tint >= entry.definition().parts().size()) { return -1; }
-                String id = TinkerDataComponents.getMaterialTag(stack).getString(entry.definition().parts().get(tint).key());
+                if (tint != ToolModifierModels.FORTIFY_TINT && (tint < 0 || tint >= entry.definition().parts().size())) { return -1; }
+                String key = tint == ToolModifierModels.FORTIFY_TINT ? "FortifiedMaterial" : entry.definition().parts().get(tint).key();
+                String id = TinkerDataComponents.getMaterialTag(stack).getString(key);
                 var material = TinkerMaterials.getMaterial(id);
                 return material == null ? -1 : material.color;
             }, entry.item().get());
@@ -72,6 +78,51 @@ public final class AntiqueToolClient {
                         (stack, level, entity, seed) -> entity != null && entity.isBlocking() && entity.getUseItem() == stack ? 1 : 0);
             }
         });
+    }
+
+    @SubscribeEvent
+    public static void drawBowFov(ComputeFovModifierEvent event) {
+        var player = event.getPlayer();
+        ItemStack stack = player.getUseItem();
+        if (!player.isUsingItem() || !(stack.getItem() instanceof AntiqueTool tool) || AntiqueTool.isBroken(stack)) {
+            return;
+        }
+        float zoom = switch (tool.definition().action()) {
+            case SHORTBOW -> .15F;
+            case LONGBOW -> .35F;
+            default -> 0F;
+        };
+        if (zoom == 0F) {
+            return;
+        }
+        // 短弓沿用原版缩放幅度，长弓保留怀古的较强缩放；两者均随实际材料蓄力变化。
+        float progress = ToolRanged.drawProgress(tool, stack, player.getTicksUsingItem());
+        float scale = Minecraft.getInstance().options.fovEffectScale().get().floatValue();
+        float original = event.getFovModifier();
+        float base = Mth.lerp(scale, 1F, original);
+        float drawn = Mth.lerp(scale, 1F, original * (1F - progress * progress * zoom));
+        event.setNewFovModifier(event.getNewFovModifier() * (drawn / base));
+    }
+
+    @SubscribeEvent
+    public static void chargeMovement(MovementInputUpdateEvent event) {
+        if (!(event.getEntity() instanceof LocalPlayer player) || !player.isUsingItem() || player.isPassenger()) {
+            return;
+        }
+        ItemStack stack = player.getUseItem();
+        if (!(stack.getItem() instanceof AntiqueTool tool) || AntiqueTool.isBroken(stack)) {
+            return;
+        }
+        // 原版稍后仍会乘以 0.2，这里只补偿前进和横移的输入倍率。
+        float multiplier = switch (tool.definition().action()) {
+            case SHORTBOW -> .5F * 5F;
+            case CROSSBOW -> .195F * 5F;
+            case FRYPAN -> .7F * 5F;
+            case LONGSWORD -> .9F * 5F;
+            default -> 1F;
+        };
+        event.getInput().leftImpulse *= multiplier;
+        event.getInput().forwardImpulse *= multiplier;
     }
 
     @SubscribeEvent

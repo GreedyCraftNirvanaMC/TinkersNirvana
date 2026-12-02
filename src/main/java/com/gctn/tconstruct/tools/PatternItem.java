@@ -7,6 +7,8 @@ package com.gctn.tconstruct.tools;
 
 import com.gctn.tconstruct.init.ItemRegister;
 import com.gctn.tconstruct.init.TinkerDataComponents;
+import com.gctn.tconstruct.library.TinkerMaterials;
+import com.gctn.tconstruct.library.materials.Material;
 import com.gctn.tconstruct.library.toolparts.AntiqueParts;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -21,12 +23,27 @@ import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class PatternItem extends Item {
     public static final net.neoforged.neoforge.registries.DeferredItem<PatternItem> PATTERN =
             ItemRegister.ITEMS.register("pattern", PatternItem::new);
     public PatternItem() { super(new Properties()); }
     public static void init() {}
+
+    public static void addCreativeItems(Consumer<ItemStack> output) {
+        output.accept(new ItemStack(PATTERN.get()));
+        AntiqueParts.creativeOrder().forEach(part -> {
+            if (!part.id().equals("bolt_core") && TinkerMaterials.materials.stream().filter(Material::isCraftable)
+                    .anyMatch(material -> material.hasStats(part.stat()) && !part.create(material).isEmpty())) {
+                ItemStack stack = new ItemStack(PATTERN.get());
+                CompoundTag data = new CompoundTag();
+                data.putString("Pattern", part.id());
+                stack.set(TinkerDataComponents.TINKER_MATERIAL.get(), CustomData.of(data));
+                output.accept(stack);
+            }
+        });
+    }
 
     public static AntiqueParts.Definition selected(ItemStack stack) {
         String id = TinkerDataComponents.getMaterialTag(stack).getString("Pattern");

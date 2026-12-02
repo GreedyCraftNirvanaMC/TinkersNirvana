@@ -35,12 +35,13 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class ToolRanged {
     static final int AMMO_DURABILITY = 10;
+    static final int PROJECTILE_UPDATE_INTERVAL = 20;
     private static final String CROSSBOW_LOADED = "CrossbowLoaded";
     private static final String LAUNCHER_TAG = "TinkerLauncher";
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, TinkersNirvana.MODID);
     public static final DeferredHolder<EntityType<?>, EntityType<AntiqueProjectile>> PROJECTILE = ENTITIES.register("tool_projectile",
             () -> EntityType.Builder.<AntiqueProjectile>of(AntiqueProjectile::new, MobCategory.MISC)
-                    .sized(.5F, .5F).clientTrackingRange(4).updateInterval(20).build("tool_projectile"));
+                    .sized(.5F, .5F).clientTrackingRange(4).updateInterval(PROJECTILE_UPDATE_INTERVAL).build("tool_projectile"));
     private ToolRanged() {}
     public static void register(IEventBus bus) { ENTITIES.register(bus); }
 
@@ -50,6 +51,10 @@ public final class ToolRanged {
     }
 
     public static float drawProgress(AntiqueTool item, ItemStack stack, int used) {
+        return drawProgress(item, stack, (float) used);
+    }
+
+    public static float drawProgress(AntiqueTool item, ItemStack stack, float used) {
         float speed = ToolBuilder.savedStats(stack).getFloat("DrawSpeed");
         return Math.clamp(speed * used / baseDrawTime(item), 0, 1);
     }
@@ -117,7 +122,8 @@ public final class ToolRanged {
                     tool.remove(DataComponents.CHARGED_PROJECTILES);
                 }
             }
-            return InteractionResultHolder.sidedSuccess(tool, level.isClientSide);
+            // 与原版十字弓一致，发射消耗这次交互，客户端无需额外挥手。
+            return InteractionResultHolder.consume(tool);
         }
         boolean hasAmmo = !findAmmo(item, player).isEmpty();
         var hook = EventHooks.onArrowNock(tool, level, player, hand, hasAmmo);
@@ -226,7 +232,9 @@ public final class ToolRanged {
             material.put("Modifiers", modifiers);
             traits.set(com.gctn.tconstruct.init.TinkerDataComponents.TINKER_MATERIAL.get(), net.minecraft.world.item.component.CustomData.of(material));
         }
-        AbstractArrow arrow = pickup.getItem() instanceof ArrowItem vanilla
+        // 创造模式可用普通箭替代弩矢。保留普通箭的命中规则，但同步十字弓的高速轨迹。
+        boolean plainCrossbowArrow = crossbow && pickup.is(Items.ARROW);
+        AbstractArrow arrow = !plainCrossbowArrow && pickup.getItem() instanceof ArrowItem vanilla
                 ? vanilla.createArrow(player.level(), pickup, player, firedFrom)
                 : new AntiqueProjectile(player.level(), player, pickup, traits, firedFrom);
         saveLauncher(arrow, firedFrom);
@@ -252,7 +260,7 @@ public final class ToolRanged {
             inaccuracy = Math.max(0, inaccuracy - (1 - 1 / accuracy) * velocity / 2);
         }
         arrow.shootFromRotation(player, player.getXRot(), player.getYRot(), 0, velocity, inaccuracy);
-        if (arrow instanceof AntiqueProjectile) {
+        if (!plainCrossbowArrow && arrow instanceof AntiqueProjectile) {
             float strength = progress * progress;
             double damage = player.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)
                     + ToolBuilder.savedStats(pickup).getFloat("Attack");
@@ -267,7 +275,7 @@ public final class ToolRanged {
         double launchDamage = arrow.getBaseDamage();
         double launchVelocity = arrow.getDeltaMovement().length();
         com.gctn.tconstruct.tools.traits.ToolTraits.forEach(traits, (trait, level) -> trait.onProjectileLaunch(traitsFor(arrow), level, arrow));
-        if (arrow instanceof AntiqueProjectile projectile) { projectile.recordLaunchSpeed(); }
+        if (!plainCrossbowArrow && arrow instanceof AntiqueProjectile projectile) { projectile.recordLaunchSpeed(); }
         if (!player.level().addFreshEntity(arrow)) {
             return false;
         }

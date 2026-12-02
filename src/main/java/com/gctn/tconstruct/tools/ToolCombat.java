@@ -19,14 +19,15 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.SweepAttackEvent;
 
 @EventBusSubscriber(modid = TinkersNirvana.MODID)
 public final class ToolCombat {
-    private static final ThreadLocal<Entity> CHARGED_SCYTHE_TARGET = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> SWEEPING = ThreadLocal.withInitial(() -> false);
     private ToolCombat() {}
 
@@ -86,7 +87,8 @@ public final class ToolCombat {
         if (item.definition().action() == ToolDefinition.Action.FRYPAN) {
             attacker.level().playSound(null, attacker.blockPosition(), ToolSounds.FRYPAN.get(), net.minecraft.sounds.SoundSource.PLAYERS, 2, 1);
         }
-        if (attacker instanceof Player player && target == CHARGED_SCYTHE_TARGET.get()
+        // 这个命中回调执行时，原版尚未重置玩家的攻击冷却。
+        if (attacker instanceof Player player && player.getAttackStrengthScale(.5F) > .9F
                 && item.definition().action() == ToolDefinition.Action.SCYTHE && !SWEEPING.get()) {
             sweep(item, stack, target, player);
         }
@@ -94,7 +96,13 @@ public final class ToolCombat {
         ToolModifiers.afterHit(stack, target, attacker);
     }
 
-    public static void beforeHit(Player player, Entity target) {
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void beforePlayerHit(SweepAttackEvent event) {
+        // 此事件只控制横扫，取消事件时原版仍会攻击主目标。
+        beforeHit(event.getEntity(), event.getTarget());
+    }
+
+    private static void beforeHit(Player player, Entity target) {
         ItemStack stack = meleeTool(player);
         if (!player.level().isClientSide && target instanceof LivingEntity living
                 && stack.getItem() instanceof AntiqueTool && !TinkerTools.isBroken(stack)) {
@@ -127,26 +135,6 @@ public final class ToolCombat {
 
     private static boolean isMeleeDamage(DamageSource source) {
         return source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK);
-    }
-
-    public static void attack(Player player, Entity target, Runnable original) {
-        if (player.level().isClientSide || !(player.getMainHandItem().getItem() instanceof AntiqueTool tool)
-                || tool.definition().action() != ToolDefinition.Action.SCYTHE || player.getAttackStrengthScale(.5F) <= .9F) {
-            original.run();
-            return;
-        }
-        // 原版攻击在命中回调之前重置攻击冷却，因此在入口保存本次蓄满的目标。
-        Entity previous = CHARGED_SCYTHE_TARGET.get();
-        CHARGED_SCYTHE_TARGET.set(target);
-        try {
-            original.run();
-        } finally {
-            if (previous == null) {
-                CHARGED_SCYTHE_TARGET.remove();
-            } else {
-                CHARGED_SCYTHE_TARGET.set(previous);
-            }
-        }
     }
 
     private static void sweep(AntiqueTool item, ItemStack stack, LivingEntity target, Player attacker) {

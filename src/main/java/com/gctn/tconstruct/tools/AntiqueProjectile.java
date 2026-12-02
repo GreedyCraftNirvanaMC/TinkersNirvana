@@ -11,21 +11,28 @@ import com.gctn.tconstruct.tools.tools.AntiqueTool;
 import com.gctn.tconstruct.tools.traits.AntiqueTraits;
 import com.gctn.tconstruct.tools.traits.TinkerEffects;
 import com.gctn.tconstruct.tools.traits.ToolTraits;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Rotations;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.EnderMan;
@@ -34,6 +41,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ProjectileDeflection;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -41,18 +49,22 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.function.Predicate;
+import java.util.ArrayList;
+import java.util.function.Consumer;
 
 /** 原版箭实体负责碰撞、保护事件、同步和掉落；附带工具数据用于材料词条。 */
 public class AntiqueProjectile extends AbstractArrow implements net.minecraft.world.entity.projectile.ItemSupplier {
     public static final ResourceKey<DamageType> ENDERFERENCE_DAMAGE =
             ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(TinkersNirvana.MODID, "enderference_projectile"));
+    private static final double VANILLA_MOTION_LIMIT = 3.9;
     private int groundedLife;
     private int flightTicks;
     private double launchSpeed;
     private float visualSpin;
     private float visualSpinSpeed;
+    private boolean suppressNativeTrail;
     private static final EntityDataAccessor<ItemStack> TOOL =
             SynchedEntityData.defineId(AntiqueProjectile.class, EntityDataSerializers.ITEM_STACK);
     private static final Rotations NOT_EMBEDDED = new Rotations(0, 0, 0);
@@ -80,8 +92,12 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
     }
 
     public ItemStack traitTool() { return entityData.get(TOOL); }
+
+    public boolean isCrossbowFallbackArrow() {
+        return projectileAction() == ToolDefinition.Action.CROSSBOW;
+    }
     @Override
-    public ItemStack getItem() { return traitTool(); }
+    public ItemStack getItem() { return isCrossbowFallbackArrow() ? getPickupItemStackOrigin() : traitTool(); }
     @Override
     protected ItemStack getDefaultPickupItem() { return new ItemStack(Items.ARROW); }
 
@@ -95,33 +111,123 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
 
     void recordLaunchSpeed() { launchSpeed = getDeltaMovement().length(); }
 
-    public boolean hurtTarget(EnderMan enderman, DamageSource source, Predicate<DamageSource> hurt) {
-        boolean applied = !enderman.hasEffect(TinkerEffects.ENDERFERENCE) && AntiqueTraits.has(traitTool(), "enderference")
-                && enderman.addEffect(new MobEffectInstance(TinkerEffects.ENDERFERENCE, 100, 1));
-        if (!enderman.hasEffect(TinkerEffects.ENDERFERENCE)) { return hurt.test(source); }
+    @Override
+    public void recreateFromPacket(ClientboundAddEntityPacket packet) {
+        super.recreateFromPacket(packet);
+        // 生成包设置朝向后初始化上一帧，首帧直接沿发射方向渲染。
+        setOldPosAndRot();
+    }
 
-        // 怀古保留弹体和发射者，但对受末影干扰的末影人绕开弹射物标签触发的闪避分支。
-        boolean hit = hurt.test(damageSources().source(ENDERFERENCE_DAMAGE, this, source.getEntity()));
-        if (hit) {
-            // 原版箭遇到任何成功处理的末影人命中都会提前返回。真实命中仍要结算词条并移除弹体。
-            if (projectileAction() != ToolDefinition.Action.SHURIKEN) { enderman.setArrowCount(enderman.getArrowCount() + 1); }
+    @Override
+    public void sendPairingData(ServerPlayer player, Consumer<CustomPacketPayload> packets) {
+        super.sendPairingData(player, packets);
+        Vec3 motion = getDeltaMovement();
+        if (needsFullMotion(motion.x, motion.y, motion.z)) {
+            packets.accept(new ProjectileMotion(getId(), motion));
+        }
+    }
+
+    @Override
+    public void lerpMotion(double x, double y, double z) {
+        // 原版每轴速度封顶为 3.9。忽略被截断的包，避免覆盖同一弹体的完整速度。
+        if (!needsFullMotion(x, y, z)) {
+            super.lerpMotion(x, y, z);
+        }
+    }
+
+    void applyFullMotion(Vec3 motion) {
+        super.lerpMotion(motion.x, motion.y, motion.z);
+    }
+
+    private static boolean needsFullMotion(double x, double y, double z) {
+        return Math.abs(x) >= VANILLA_MOTION_LIMIT || Math.abs(y) >= VANILLA_MOTION_LIMIT || Math.abs(z) >= VANILLA_MOTION_LIMIT;
+    }
+
+    private void resolveEntityHit(EntityHitResult hit) {
+        if (!(level() instanceof ServerLevel serverLevel) || !(hit.getEntity() instanceof EnderMan enderman)) {
+            super.onHitEntity(hit);
+            return;
+        }
+        boolean affected = enderman.hasEffect(TinkerEffects.ENDERFERENCE);
+        if (!affected && !AntiqueTraits.has(traitTool(), "enderference")) {
+            super.onHitEntity(hit);
+            return;
+        }
+        if (getPierceLevel() > 0 && piercingIgnoreEntityIds != null && piercingIgnoreEntityIds.size() > getPierceLevel()) {
+            super.onHitEntity(hit);
+            return;
+        }
+        if (!affected) {
+            enderman.addEffect(new MobEffectInstance(TinkerEffects.ENDERFERENCE, 100, 1));
+            if (!enderman.hasEffect(TinkerEffects.ENDERFERENCE)) {
+                super.onHitEntity(hit);
+                return;
+            }
+        }
+
+        Entity owner = getOwner();
+        Entity attacker = owner == null ? this : owner;
+        DamageSource arrow = damageSources().arrow(this, attacker);
+        ItemStack weapon = getWeaponItem();
+        double damage = getBaseDamage();
+        if (weapon != null) {
+            damage = EnchantmentHelper.modifyDamage(serverLevel, weapon, enderman, arrow, (float) damage);
+        }
+        int amount = Mth.ceil(Mth.clamp((float) getDeltaMovement().length() * damage, 0D, Integer.MAX_VALUE));
+        if (getPierceLevel() > 0) {
+            // 复用原版的穿透记录，使反弹后不会再次命中同一个实体。
+            if (piercingIgnoreEntityIds == null) { piercingIgnoreEntityIds = new IntOpenHashSet(5); }
+            if (piercedAndKilledEntities == null) { piercedAndKilledEntities = new ArrayList<>(5); }
+            piercingIgnoreEntityIds.add(enderman.getId());
+        }
+        if (isCritArrow()) {
+            amount = (int) Math.min((long) amount + random.nextInt(amount / 2 + 2), Integer.MAX_VALUE);
+        }
+        if (owner instanceof LivingEntity living) {
+            living.setLastHurtMob(enderman);
+        }
+
+        // 只替换受干扰末影人的伤害来源，其余命中继续交给原版箭。
+        DamageSource direct = damageSources().source(ENDERFERENCE_DAMAGE, this, attacker);
+        int priorFire = enderman.getRemainingFireTicks();
+        if (isOnFire() && enderman.getType() != EntityType.ENDERMAN) {
+            enderman.igniteForSeconds(5F);
+        }
+        if (enderman.hurt(direct, amount)) {
+            if (projectileAction() != ToolDefinition.Action.SHURIKEN) {
+                enderman.setArrowCount(enderman.getArrowCount() + 1);
+            }
             doPostHurtEffects(enderman);
-            playSound(net.minecraft.sounds.SoundEvents.ARROW_HIT, 1F, 1F);
+            playSound(SoundEvents.ARROW_HIT, 1F, 1F);
             discard();
-        } else if (applied) {
+            return;
+        }
+        if (!affected) {
             enderman.removeEffect(TinkerEffects.ENDERFERENCE);
         }
-        return hit;
+        enderman.setRemainingFireTicks(priorFire);
+        deflect(ProjectileDeflection.REVERSE, enderman, getOwner(), false);
+        setDeltaMovement(getDeltaMovement().scale(.2));
+        if (getDeltaMovement().lengthSqr() < 1.0E-7) {
+            if (pickup == Pickup.ALLOWED) {
+                spawnAtLocation(getPickupItem(), .1F);
+            }
+            discard();
+        }
     }
 
     @Override
     protected void onHitEntity(EntityHitResult hit) {
+        if (isCrossbowFallbackArrow()) {
+            super.onHitEntity(hit);
+            return;
+        }
         if (!level().isClientSide && getOwner() instanceof LivingEntity attacker && hit.getEntity() instanceof LivingEntity target) {
             AntiqueTraits.shockingHit(traitTool(), attacker, target);
         }
         double speed = getDeltaMovement().length();
         if (launchSpeed <= 0 || speed <= 0 || level().isClientSide) {
-            super.onHitEntity(hit);
+            resolveEntityHit(hit);
             return;
         }
         // 怀古按发射时的蓄力计算伤害。原版碰撞仍会乘以当前速度，所以先抵消这个倍率。
@@ -137,7 +243,7 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
         setBaseDamage(normalDamage * launchSpeed / speed * critical);
         setCritArrow(false);
         try {
-            super.onHitEntity(hit);
+            resolveEntityHit(hit);
         } finally {
             setBaseDamage(normalDamage);
             setCritArrow(fullDraw);
@@ -147,7 +253,7 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
     @Override
     protected void doPostHurtEffects(LivingEntity target) {
         super.doPostHurtEffects(target);
-        if (!level().isClientSide && getOwner() instanceof LivingEntity owner) {
+        if (!isCrossbowFallbackArrow() && !level().isClientSide && getOwner() instanceof LivingEntity owner) {
             ToolModifiers.applyExtraKnockback(traitTool(), target, owner);
             ToolTraits.forEach(traitTool(), (trait, level) -> trait.afterHit(traitTool(), level, target, owner));
             ToolModifiers.afterHit(traitTool(), target, owner);
@@ -175,12 +281,25 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
     }
 
     @Override
+    public boolean isCritArrow() {
+        return !suppressNativeTrail && super.isCritArrow();
+    }
+
+    @Override
     public void tick() {
         boolean flight = !inGround && !isNoPhysics();
         boolean wet = isInWater();
         double gravity = isNoGravity() ? 0 : getGravity();
         Vec3 incoming = getDeltaMovement();
-        super.tick();
+        Vec3 flightStart = position();
+        boolean fallback = isCrossbowFallbackArrow();
+        boolean criticalTrail = level().isClientSide && flight && isCritArrow();
+        suppressNativeTrail = criticalTrail;
+        try {
+            super.tick();
+        } finally {
+            suppressNativeTrail = false;
+        }
         if (!level().isClientSide && !inGround && impactRotation().getZ() != 0) {
             entityData.set(IMPACT_ROTATION, NOT_EMBEDDED);
         }
@@ -201,12 +320,40 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
         groundedLife = 0;
         if (flight && incoming.dot(getDeltaMovement()) > 0) {
             flightTicks++;
-            updateFlight(wet, gravity);
+            if (!fallback) {
+                updateFlight(wet, gravity);
+            }
+            if (criticalTrail) {
+                addCriticalTrail(flightStart);
+            }
         } else {
             flightTicks = 0;
         }
-        if (!inGround && !isRemoved()) {
+        if (!fallback && !inGround && !isRemoved()) {
             ToolTraits.forEach(traitTool(), (trait, level) -> trait.onProjectileTick(traitTool(), level, this));
+        }
+
+        if (!level().isClientSide && !inGround && !isRemoved()
+                && (hasImpulse || hurtMarked || tickCount % ToolRanged.PROJECTILE_UPDATE_INTERVAL == 0)) {
+            // 定期修正高速预测，速度降回原版可表示的范围后由原版重新接管。
+            Vec3 motion = getDeltaMovement();
+            if (needsFullMotion(motion.x, motion.y, motion.z)) {
+                PacketDistributor.sendToPlayersTrackingEntity(this, new ProjectileMotion(getId(), motion));
+            }
+        }
+    }
+
+    private void addCriticalTrail(Vec3 start) {
+        Vec3 traveled = position().subtract(start);
+        Vec3 drift = traveled.normalize().scale(-.18);
+        Entity owner = getOwner();
+        Vec3 eyes = owner == null ? null : owner.getEyePosition();
+        for (int index = 0; index < 4; index++) {
+            Vec3 particle = start.add(traveled.scale(index / 4.0));
+            // 原版尾迹的反向漂移随弹速增加，可能飞回镜头。只在射手几格外生成低速尾迹。
+            if (eyes == null || particle.distanceToSqr(eyes) >= 9) {
+                level().addParticle(ParticleTypes.CRIT, particle.x, particle.y, particle.z, drift.x, drift.y + .08, drift.z);
+            }
         }
     }
 
@@ -295,6 +442,10 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
     }
 
     @Override protected void tickDespawn() {
+        if (isCrossbowFallbackArrow()) {
+            super.tickDespawn();
+            return;
+        }
         int limit = com.gctn.tconstruct.Config.PROJECTILE_DESPAWN.get();
         if (ToolModifiers.level(traitTool(), "reinforced") >= 5) { limit = Math.max(1, limit / 10); }
         if (++groundedLife >= limit) { discard(); }
@@ -304,6 +455,9 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
     protected void onHitBlock(BlockHitResult result) {
         Vec3 incoming = getDeltaMovement();
         super.onHitBlock(result);
+        if (isCrossbowFallbackArrow()) {
+            return;
+        }
         if (!level().isClientSide && inGround) {
             // 极近的碰撞可能早于客户端第一刻飞行。同步实际入墙方向，第三轴标记方向有效。
             float pitch = (float) (Mth.atan2(incoming.y, incoming.horizontalDistance()) * Mth.RAD_TO_DEG);
@@ -315,6 +469,9 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
 
     @Override
     protected float getWaterInertia() {
+        if (isCrossbowFallbackArrow()) {
+            return super.getWaterInertia();
+        }
         return (float) (ToolModifiers.level(traitTool(), "fins") > 0 ? 1 - slowdown() * .8 : (1 - slowdown()) * .6);
     }
 

@@ -235,7 +235,7 @@ public class AntiqueTool extends TinkerTools {
     public UseAnim getUseAnimation(ItemStack stack) {
         if (isBroken(stack)) { return UseAnim.NONE; }
         return definition.action() == Action.BATTLESIGN ? UseAnim.BLOCK
-                : isLauncher() ? (definition.action() == Action.CROSSBOW ? UseAnim.CROSSBOW : UseAnim.BOW)
+                : isLauncher() ? (definition.action() == Action.CROSSBOW ? UseAnim.CUSTOM : UseAnim.BOW)
                 : definition.action() == Action.FRYPAN || definition.action() == Action.LONGSWORD ? UseAnim.BOW : UseAnim.NONE;
     }
     @Override
