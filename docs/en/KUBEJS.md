@@ -34,7 +34,7 @@ Cross-references are resolved after registration. Materials may reference traits
 | `fletching(accuracy, multiplier)` | Accuracy (0–1), ammo multiplier |
 | `craftable(boolean)` | Enable part-builder crafting; default false |
 | `castable(boolean)` | Set the casting flag; default false |
-| `castingFluid(id)` | Bind a registered fluid and install part melting plus metal/clay cast recipes |
+| `castingFluid(id)` | Bind a registered fluid, install part melting and metal/clay cast recipes, and add the fluid to `c:molten_<material path>` |
 | `item(id, value)` | Material units supplied by one input item |
 | `itemTag(id, value)` | Material units supplied by one item matching the tag |
 | `representativeItem(id)` | Book icon and name fallback |

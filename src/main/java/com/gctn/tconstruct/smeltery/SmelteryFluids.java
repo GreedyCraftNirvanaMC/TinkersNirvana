@@ -39,6 +39,7 @@ public final class SmelteryFluids {
     private static final Set<String> MOLTEN_METALS = Set.of("iron", "gold", "copper", "cobalt", "ardite", "manyullyn",
             "pigiron", "knightslime", "alubrass", "alumite", "brass", "tin", "bronze", "zinc", "lead", "nickel",
             "silver", "electrum", "steel", "aluminum");
+    private static final Set<String> OTHER_TAGGED_FLUIDS = Set.of("obsidian", "purpleslime", "clay");
 
     static {
         // Temperatures and colors come from Antique's TinkerFluids, including its 300 K baseline.
@@ -85,13 +86,17 @@ public final class SmelteryFluids {
         return MOLTEN_METALS.contains(name);
     }
 
+    public static boolean hasMoltenTag(String name) {
+        return isMoltenMetal(name) || OTHER_TAGGED_FLUIDS.contains(name);
+    }
+
     private static TagKey<Fluid> moltenTag(String name) {
         return TagKey.create(Registries.FLUID, ResourceLocation.fromNamespaceAndPath("c", "molten_" + name));
     }
 
     public static Optional<TagKey<Fluid>> recipeTag(Fluid reference) {
         ResourceLocation id = BuiltInRegistries.FLUID.getKey(reference);
-        return id.getNamespace().equals(TinkersNirvana.MODID) && isMoltenMetal(id.getPath())
+        return id.getNamespace().equals(TinkersNirvana.MODID) && hasMoltenTag(id.getPath())
                 ? Optional.of(moltenTag(id.getPath())) : Optional.empty();
     }
 
@@ -101,7 +106,7 @@ public final class SmelteryFluids {
             return own.map(entry -> entry.name);
         }
         var holder = BuiltInRegistries.FLUID.wrapAsHolder(fluid);
-        return ENTRIES.keySet().stream().filter(SmelteryFluids::isMoltenMetal).filter(name -> holder.is(moltenTag(name))).findFirst();
+        return ENTRIES.keySet().stream().filter(SmelteryFluids::hasMoltenTag).filter(name -> holder.is(moltenTag(name))).findFirst();
     }
 
     public static void register(IEventBus bus) {

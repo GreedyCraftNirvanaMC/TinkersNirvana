@@ -397,7 +397,7 @@ public final class SmelteryRecipes {
         if (rule != null) { return rule; }
         String material = SmelteryFluids.castingMaterial(fluid).orElse(null);
         if (material == null) { return null; }
-        if (SmelteryFluids.isMoltenMetal(material)) {
+        if (SmelteryFluids.hasMoltenTag(material)) {
             rule = findCastingRule(basin, cast, fluid, oreRatio, enabled, true);
             if (rule != null) { return rule; }
         }
@@ -427,8 +427,9 @@ public final class SmelteryRecipes {
             if (recipe == obsidianBasin) {
                 // 回铸与熔出共用同一倍率，避免改配置后重复熔铸增产。
                 int amount = oreYield(INGOT, oreRatio);
-                return amount == recipe.amount ? recipe
-                        : casting(basin, recipe.cast, fluid, amount, recipe.output, recipe.consumeCast, recipe.switchOutputs);
+                if (amount != recipe.amount) {
+                    recipe = casting(basin, recipe.cast, recipe.fluid, amount, recipe.output, recipe.consumeCast, recipe.switchOutputs);
+                }
             }
             StandardCast standard = STANDARD_CASTS.get(recipe);
             ItemStack output = standard == null ? recipe.output : preferred(standard.material, standard.form);

@@ -128,7 +128,7 @@ For custom spawns, use `new AntiqueProjectile(level, owner, pickup, mergedTraits
 
 ## Existing APIs
 
-`TinkerContent` retains material ingredients, stats, traits, modifier ingredients, native attributes, head drops and casting entry points. `castingMaterial(material, fluidId)` binds an existing fluid; the server installs the derived rules at startup.
+`TinkerContent` retains material ingredients, stats, traits, modifier ingredients, native attributes, head drops and casting entry points. `castingMaterial(material, fluidId)` binds an existing fluid; the server installs the derived rules at startup and adds the bound fluid to `c:molten_<material path>`. For example, `exampleaddon:eternal_steel` uses `c:molten_eternal_steel`.
 
 Custom modifiers use `ToolModifiers.Definition` and `ToolModifiers.register`. Register their inputs through `TinkerContent.modifierItem` or `modifierTag`. Native drying recipes use type `tconsnirvana:drying` with `ingredient`, `result` and `time`. Reuse existing native recipe and component workflows for additional integrations.
 
