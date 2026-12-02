@@ -86,7 +86,7 @@ final class MaterialCategory implements IRecipeCategory<MaterialCategory.Display
         }
         Map<Fluid, List<ItemStack>> meltingInputs = new HashMap<>();
         for (var recipe : catalog.get(RecipeCatalog.Kind.MELTING)) {
-            meltingInputs.computeIfAbsent(recipe.outputs().getFirst().fluid().getFluid(), ignored -> new ArrayList<>())
+            meltingInputs.computeIfAbsent(recipe.outputs().getFirst().fluids().getFirst().getFluid(), ignored -> new ArrayList<>())
                     .addAll(recipe.inputs().getFirst().items());
         }
         for (Material material : TinkerMaterials.materials) {

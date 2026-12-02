@@ -328,17 +328,16 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
             if (!recipe.enabled()) {
                 continue;
             }
-            int matched = Math.min(10, recipe.matches(liquids));
+            int matched = recipe.matches(liquids, 10);
             while (matched > 0) {
-                int removed = recipe.inputs().stream().mapToInt(FluidStack::getAmount).sum();
+                List<FluidStack> plan = recipe.drainPlan(liquids);
+                if (plan.isEmpty()) { break; }
+                int removed = plan.stream().mapToInt(FluidStack::getAmount).sum();
                 if ((long) liquids.amount() - removed + recipe.output().getAmount() > liquids.capacity()) {
                     break;
                 }
-                // Simulate the whole transaction before removing any ingredient.
-                if (recipe.inputs().stream().anyMatch(input -> liquids.drain(input, FluidAction.SIMULATE).getAmount() != input.getAmount())) {
-                    break;
-                }
-                recipe.inputs().forEach(input -> liquids.drain(input, FluidAction.EXECUTE));
+                // 扣除用计划中的实际流体 ID 和组件，保留未参加合金的其它液层。
+                plan.forEach(input -> liquids.drain(input, FluidAction.EXECUTE));
                 liquids.fill(recipe.output(), FluidAction.EXECUTE);
                 matched -= recipe.output().getAmount();
             }

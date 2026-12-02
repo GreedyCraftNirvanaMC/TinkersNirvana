@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "tconsnirvana:electrum",
+    "tconsnirvana:flowing_electrum"
+  ]
+}
