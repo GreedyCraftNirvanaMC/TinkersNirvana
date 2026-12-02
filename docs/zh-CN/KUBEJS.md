@@ -34,7 +34,7 @@ StartupEvents.registry('tconsnirvana:material', event => {
 | `fletching(accuracy, multiplier)` | 箭羽精度（0–1）、弹药倍率 |
 | `craftable(boolean)` | 允许部件加工台制作，默认关闭 |
 | `castable(boolean)` | 设置材料可浇铸标记，默认关闭 |
-| `castingFluid(id)` | 绑定已注册流体，启用部件熔炼和金属/黏土铸模浇铸 |
+| `castingFluid(id)` | 绑定已注册流体，启用部件熔炼和金属/黏土铸模浇铸，并将流体加入 `c:molten_<材料 ID 的路径部分>` |
 | `item(id, value)` | 一个原料物品提供多少份材料 |
 | `itemTag(id, value)` | 一个物品标签中的原料提供多少份材料 |
 | `representativeItem(id)` | 指定宝典代表物品和名称回退物品 |

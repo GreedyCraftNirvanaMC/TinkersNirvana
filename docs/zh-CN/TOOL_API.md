@@ -128,7 +128,7 @@ if (ToolUpgradeApi.tryUpgrade(toolStack)) {
 
 ## 现有接口
 
-`TinkerContent` 保留材料原料、属性、词条、强化原料、原生属性、斩首掉落和浇铸注册入口。调用 `castingMaterial(material, fluidId)` 将材料绑定到已有流体；服务器启动时会安装对应规则。
+`TinkerContent` 保留材料原料、属性、词条、强化原料、原生属性、斩首掉落和浇铸注册入口。调用 `castingMaterial(material, fluidId)` 将材料绑定到已有流体；服务器启动时会安装对应规则，并将绑定的流体加入 `c:molten_<材料 ID 的路径部分>`。例如 `exampleaddon:eternal_steel` 对应 `c:molten_eternal_steel`。
 
 自定义强化使用 `ToolModifiers.Definition` 和 `ToolModifiers.register`；强化原料可通过 `TinkerContent.modifierItem`、`modifierTag` 注册。原生晾晒配方使用配方类型 `tconsnirvana:drying`，包含 `ingredient`、`result`、`time`。其它扩展应复用已有原生配方和组件，保持配方管理器的重载流程。
 

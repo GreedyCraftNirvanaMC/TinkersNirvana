@@ -109,6 +109,15 @@ public final class TinkerContent {
         CASTING_FLUIDS.put(material, id);
     }
 
+    record CastingFluidBinding(String materialId, ResourceLocation fluidId) {}
+
+    static java.util.List<CastingFluidBinding> castingFluidBindings() {
+        return CASTING_FLUIDS.entrySet().stream()
+                .filter(entry -> entry.getKey().isCastable())
+                .map(entry -> new CastingFluidBinding(entry.getKey().identifier, entry.getValue()))
+                .toList();
+    }
+
     public static void installCastingRecipes() {
         for (var entry : CASTING_FLUIDS.entrySet()) {
             Material material = entry.getKey();
