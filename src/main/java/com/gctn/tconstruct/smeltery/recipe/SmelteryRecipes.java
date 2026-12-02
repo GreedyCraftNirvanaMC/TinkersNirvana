@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 import static com.gctn.tconstruct.library.utils.Tags.PART_MATERIAL;
@@ -71,7 +72,7 @@ public final class SmelteryRecipes {
         FUELS.add(new Fuel(SmelteryFluids.get("blazing_blood"), 50, 150));
         for (String name : SmelteryFluids.ENTRIES.keySet()) {
             Fluid fluid = SmelteryFluids.get(name);
-            if (List.of("blood", "venom", "blazing_blood", "greenslime", "blueslime", "purpleslime", "stone", "dirt", "clay", "notmilk", "obsidian", "glass", "emerald", "diamond").contains(name)) {
+            if (!SmelteryFluids.isMoltenMetal(name)) {
                 continue;
             }
             // Common tags let this port use already-installed materials without depending on their mods.
@@ -391,28 +392,15 @@ public final class SmelteryRecipes {
         if (!basin && cast.is(Items.BUCKET) && fluid.getBucket() != Items.AIR) {
             return new Casting(false, stack -> stack.is(Items.BUCKET), fluid, 1000, new ItemStack(fluid.getBucket()), 5, true, false);
         }
-        for (int i = CASTING.size() - 1; i >= 0; i--) {
-            Casting recipe = CASTING.get(i);
-            if (recipe.basin == basin && recipe.fluid == fluid && enabled.test(recipe.option) && recipe.cast.test(cast)) {
-                if (recipe == obsidianBasin) {
-                    // 回铸与熔出共用同一倍率，避免改配置后重复熔铸增产。
-                    int amount = oreYield(INGOT, oreRatio);
-                    return amount == recipe.amount ? recipe
-                            : casting(basin, recipe.cast, fluid, amount, recipe.output, recipe.consumeCast, recipe.switchOutputs);
-                }
-                StandardCast standard = STANDARD_CASTS.get(recipe);
-                if (standard == null) { return recipe; }
-                // 标准铸模的标签产物会随数据包重载改变。显式浇铸配方仍保留注册时的优先级。
-                ItemStack output = preferred(standard.material, standard.form);
-                if (!output.isEmpty()) {
-                    return ItemStack.matches(recipe.output, output) ? recipe
-                            : new Casting(recipe.basin, recipe.cast, recipe.fluid, recipe.amount, output,
-                                    recipe.time, recipe.consumeCast, recipe.switchOutputs, recipe.option);
-                }
-            }
+        // 保留显式绑定具体流体的配方优先级，再接受同一公共标签里的流体。
+        Casting rule = findCastingRule(basin, cast, fluid, oreRatio, enabled, false);
+        if (rule != null) { return rule; }
+        String material = SmelteryFluids.castingMaterial(fluid).orElse(null);
+        if (material == null) { return null; }
+        if (SmelteryFluids.isMoltenMetal(material)) {
+            rule = findCastingRule(basin, cast, fluid, oreRatio, enabled, true);
+            if (rule != null) { return rule; }
         }
-        String material = SmelteryFluids.ENTRIES.values().stream().filter(entry -> entry.source.get() == fluid)
-                .map(entry -> entry.name).findFirst().orElse("");
         for (String form : new String[]{"ingot", "nugget", "block", "plate", "gear"}) {
             if (basin != form.equals("block") || !(basin ? cast.isEmpty() : cast.is(SmelteryModule.item("cast_" + form)))) {
                 continue;
@@ -421,6 +409,33 @@ public final class SmelteryRecipes {
             if (!result.isEmpty()) {
                 int amount = form.equals("block") ? BLOCK : form.equals("nugget") ? NUGGET : form.equals("gear") ? INGOT * 4 : INGOT;
                 return casting(basin, stack -> true, fluid, amount, result, false, false);
+            }
+        }
+        return null;
+    }
+
+    private static Casting findCastingRule(boolean basin, ItemStack cast, Fluid fluid, double oreRatio,
+                                           Predicate<CastingOption> enabled, boolean useTags) {
+        var holder = BuiltInRegistries.FLUID.wrapAsHolder(fluid);
+        for (int i = CASTING.size() - 1; i >= 0; i--) {
+            Casting recipe = CASTING.get(i);
+            if (recipe.basin != basin || !enabled.test(recipe.option)) { continue; }
+            boolean matches = useTags
+                    ? recipe.fluid != fluid && SmelteryFluids.recipeTag(recipe.fluid).filter(holder::is).isPresent()
+                    : recipe.fluid == fluid;
+            if (!matches || !recipe.cast.test(cast)) { continue; }
+            if (recipe == obsidianBasin) {
+                // 回铸与熔出共用同一倍率，避免改配置后重复熔铸增产。
+                int amount = oreYield(INGOT, oreRatio);
+                return amount == recipe.amount ? recipe
+                        : casting(basin, recipe.cast, fluid, amount, recipe.output, recipe.consumeCast, recipe.switchOutputs);
+            }
+            StandardCast standard = STANDARD_CASTS.get(recipe);
+            ItemStack output = standard == null ? recipe.output : preferred(standard.material, standard.form);
+            if (standard == null || !output.isEmpty()) {
+                return recipe.fluid == fluid && ItemStack.matches(recipe.output, output) ? recipe
+                        : new Casting(basin, recipe.cast, fluid, recipe.amount, output,
+                                recipe.time, recipe.consumeCast, recipe.switchOutputs, recipe.option);
             }
         }
         return null;
@@ -598,13 +613,69 @@ public final class SmelteryRecipes {
         }
 
         public int matches(SmelteryTank tank) {
-            int count = Integer.MAX_VALUE;
+            return matches(tank, Integer.MAX_VALUE);
+        }
+
+        public int matches(SmelteryTank tank, int limit) {
+            int batches = limit;
             for (FluidStack input : inputs) {
-                int amount = tank.fluids().stream().filter(fluid -> FluidStack.isSameFluidSameComponents(fluid, input))
+                var tag = SmelteryFluids.recipeTag(input.getFluid());
+                int amount = tank.fluids().stream()
+                        .filter(fluid -> FluidStack.isSameFluidSameComponents(fluid, input) || tag.filter(fluid::is).isPresent())
                         .mapToInt(FluidStack::getAmount).sum();
-                count = Math.min(count, amount / input.getAmount());
+                batches = Math.min(batches, amount / input.getAmount());
             }
-            return count;
+            if (batches == 0 || !drainPlan(tank, batches).isEmpty()) { return batches; }
+
+            // 不同标签可能包含同一种流体。用与实际扣除相同的规则验证批次数。
+            int low = 0;
+            int high = batches;
+            while (low < high) {
+                int attempt = low + (high - low) / 2 + 1;
+                if (drainPlan(tank, attempt).isEmpty()) {
+                    high = attempt - 1;
+                } else {
+                    low = attempt;
+                }
+            }
+            return low;
+        }
+
+        public List<FluidStack> drainPlan(SmelteryTank tank) {
+            return drainPlan(tank, 1);
+        }
+
+        private List<FluidStack> drainPlan(SmelteryTank tank, int batches) {
+            List<FluidStack> stored = tank.fluids();
+            int[] remaining = stored.stream().mapToInt(FluidStack::getAmount).toArray();
+            int[] needed = inputs.stream().mapToInt(input -> input.getAmount() * batches).toArray();
+
+            // 先为所有原料保留完全相同的流体，再用标签内的其它流体补齐缺量。
+            for (int pass = 0; pass < 2; pass++) {
+                for (int ingredient = 0; ingredient < inputs.size(); ingredient++) {
+                    FluidStack input = inputs.get(ingredient);
+                    var tag = pass == 0 ? Optional.<TagKey<Fluid>>empty() : SmelteryFluids.recipeTag(input.getFluid());
+                    for (int layer = 0; layer < stored.size() && needed[ingredient] > 0; layer++) {
+                        FluidStack fluid = stored.get(layer);
+                        if (!(pass == 0 ? FluidStack.isSameFluidSameComponents(fluid, input) : tag.filter(fluid::is).isPresent())) {
+                            continue;
+                        }
+                        int reserved = Math.min(needed[ingredient], remaining[layer]);
+                        needed[ingredient] -= reserved;
+                        remaining[layer] -= reserved;
+                    }
+                }
+            }
+            for (int amount : needed) {
+                if (amount > 0) { return List.of(); }
+            }
+            List<FluidStack> plan = new ArrayList<>();
+            for (int layer = 0; layer < stored.size(); layer++) {
+                FluidStack fluid = stored.get(layer);
+                int drained = fluid.getAmount() - remaining[layer];
+                if (drained > 0) { plan.add(fluid.copyWithAmount(drained)); }
+            }
+            return List.copyOf(plan);
         }
     }
 

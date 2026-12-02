@@ -74,15 +74,17 @@ final class ProcessingCategory implements IRecipeCategory<RecipeCatalog.Display>
 
     private void addSlot(IRecipeLayoutBuilder builder, RecipeIngredientRole role, int x, RecipeCatalog.Ingredient ingredient) {
         var recipeSlot = builder.addSlot(role, x, SLOT_Y).setBackground(slot, -1, -1);
-        var fluid = ingredient.fluid();
-        if (fluid.isEmpty()) {
+        var fluids = ingredient.fluids();
+        if (fluids.isEmpty()) {
             recipeSlot.addItemStacks(ingredient.items());
             if (ingredient.items().stream().anyMatch(stack -> stack.getCount() > 1)) {
                 recipeSlot.setCustomRenderer(VanillaTypes.ITEM_STACK, countedItemRenderer);
             }
         } else {
-            recipeSlot.setFluidRenderer(fluid.getAmount(), false, 16, 16);
-            recipeSlot.addFluidStack(fluid.getFluid(), fluid.getAmount(), fluid.getComponentsPatch());
+            recipeSlot.setFluidRenderer(fluids.getFirst().getAmount(), false, 16, 16);
+            for (var fluid : fluids) {
+                recipeSlot.addFluidStack(fluid.getFluid(), fluid.getAmount(), fluid.getComponentsPatch());
+            }
         }
     }
 

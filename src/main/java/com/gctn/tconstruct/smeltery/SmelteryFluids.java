@@ -8,8 +8,10 @@ package com.gctn.tconstruct.smeltery;
 import com.gctn.tconstruct.TinkersNirvana;
 import com.gctn.tconstruct.init.BlockRegister;
 import com.gctn.tconstruct.init.ItemRegister;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -26,12 +28,17 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public final class SmelteryFluids {
     private static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, TinkersNirvana.MODID);
     private static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, TinkersNirvana.MODID);
     public static final Map<String, Entry> ENTRIES = new LinkedHashMap<>();
+    private static final Set<String> MOLTEN_METALS = Set.of("iron", "gold", "copper", "cobalt", "ardite", "manyullyn",
+            "pigiron", "knightslime", "alubrass", "alumite", "brass", "tin", "bronze", "zinc", "lead", "nickel",
+            "silver", "electrum", "steel", "aluminum");
 
     static {
         // Temperatures and colors come from Antique's TinkerFluids, including its 300 K baseline.
@@ -72,6 +79,29 @@ public final class SmelteryFluids {
 
     public static Fluid get(String name) {
         return ENTRIES.get(name).source.get();
+    }
+
+    public static boolean isMoltenMetal(String name) {
+        return MOLTEN_METALS.contains(name);
+    }
+
+    private static TagKey<Fluid> moltenTag(String name) {
+        return TagKey.create(Registries.FLUID, ResourceLocation.fromNamespaceAndPath("c", "molten_" + name));
+    }
+
+    public static Optional<TagKey<Fluid>> recipeTag(Fluid reference) {
+        ResourceLocation id = BuiltInRegistries.FLUID.getKey(reference);
+        return id.getNamespace().equals(TinkersNirvana.MODID) && isMoltenMetal(id.getPath())
+                ? Optional.of(moltenTag(id.getPath())) : Optional.empty();
+    }
+
+    public static Optional<String> castingMaterial(Fluid fluid) {
+        var own = ENTRIES.values().stream().filter(entry -> entry.source.get() == fluid).findFirst();
+        if (own.isPresent()) {
+            return own.map(entry -> entry.name);
+        }
+        var holder = BuiltInRegistries.FLUID.wrapAsHolder(fluid);
+        return ENTRIES.keySet().stream().filter(SmelteryFluids::isMoltenMetal).filter(name -> holder.is(moltenTag(name))).findFirst();
     }
 
     public static void register(IEventBus bus) {

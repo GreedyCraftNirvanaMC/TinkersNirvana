@@ -8,6 +8,7 @@ import com.gctn.tconstruct.library.TinkerMaterials;
 import com.gctn.tconstruct.library.materials.Material;
 import com.gctn.tconstruct.library.materials.MaterialInputs;
 import com.gctn.tconstruct.library.toolparts.AntiqueParts;
+import com.gctn.tconstruct.smeltery.SmelteryFluids;
 import com.gctn.tconstruct.smeltery.SmelteryModule;
 import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipeEvents;
 import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 final class RecipeCatalog {
     enum Kind {
@@ -52,10 +54,10 @@ final class RecipeCatalog {
         String id() { return name().toLowerCase(Locale.ROOT); }
     }
 
-    record Ingredient(List<ItemStack> items, FluidStack fluid) {
-        static Ingredient items(List<ItemStack> stacks) { return new Ingredient(stacks, FluidStack.EMPTY); }
+    record Ingredient(List<ItemStack> items, List<FluidStack> fluids) {
+        static Ingredient items(List<ItemStack> stacks) { return new Ingredient(stacks, List.of()); }
         static Ingredient item(ItemStack stack) { return items(List.of(stack)); }
-        static Ingredient fluid(FluidStack stack) { return new Ingredient(List.of(), stack.copy()); }
+        static Ingredient fluid(FluidStack stack) { return new Ingredient(List.of(), List.of(stack.copy())); }
     }
 
     record Display(List<Ingredient> inputs, List<Ingredient> outputs, Component detail) {}
@@ -63,6 +65,7 @@ final class RecipeCatalog {
     private static final String TEXT = "jei.tconsnirvana.";
     private final Map<Kind, List<Display>> entries = new EnumMap<>(Kind.class);
     private final RecipeOptionsSync.Options options;
+    private final Map<Fluid, List<Fluid>> fluidAlternatives = new HashMap<>();
 
     private RecipeCatalog(RecipeOptionsSync.Options options) {
         this.options = options;
@@ -78,7 +81,7 @@ final class RecipeCatalog {
         catalog.addCasting(candidates);
         for (var alloy : SmelteryRecipes.ALLOYS) {
             if (!alloy.enabled(options.obsidianAlloy())) { continue; }
-            catalog.add(Kind.ALLOYING, alloy.inputs().stream().map(Ingredient::fluid).toList(),
+            catalog.add(Kind.ALLOYING, alloy.inputs().stream().map(catalog::alloyInput).toList(),
                     List.of(Ingredient.fluid(alloy.output())), Component.empty());
         }
         for (var fuel : SmelteryRecipes.FUELS) {
@@ -149,18 +152,35 @@ final class RecipeCatalog {
     private record CastingKey(boolean basin, Fluid fluid, int amount, int time, boolean consume,
                               boolean hasCast, Item output, int outputCount, DataComponentPatch components) {}
 
+    private List<Fluid> recipeFluids(Fluid fluid) {
+        return fluidAlternatives.computeIfAbsent(fluid, reference -> {
+            var tagged = SmelteryFluids.recipeTag(reference).flatMap(BuiltInRegistries.FLUID::getTag);
+            var alternatives = tagged.stream().flatMap(net.minecraft.core.HolderSet::stream)
+                    .map(net.minecraft.core.Holder::value)
+                    .filter(candidate -> candidate != reference && candidate.defaultFluidState().isSource());
+            return Stream.concat(Stream.of(reference), alternatives).toList();
+        });
+    }
+
+    private Ingredient alloyInput(FluidStack input) {
+        var fluids = recipeFluids(input.getFluid()).stream().map(fluid -> fluid == input.getFluid()
+                ? input.copy() : new FluidStack(fluid, input.getAmount())).toList();
+        return new Ingredient(List.of(), fluids);
+    }
+
     private void addCasting(List<ItemStack> candidates) {
         Map<CastingKey, List<ItemStack>> groups = new LinkedHashMap<>();
         Set<CastQuery> shown = new HashSet<>();
         // 先用已注册的谓词找候选，再查询实际生效规则，避免展示被后注册配方覆盖的产物。
         for (var recipe : SmelteryRecipes.CASTING) {
             if (!castingEnabled(recipe.option())) { continue; }
+            var fluids = recipeFluids(recipe.fluid());
             if (recipe.cast().test(ItemStack.EMPTY)) {
-                addCast(groups, shown, recipe.basin(), recipe.fluid(), ItemStack.EMPTY);
+                fluids.forEach(fluid -> addCast(groups, shown, recipe.basin(), fluid, ItemStack.EMPTY));
             }
             for (ItemStack cast : candidates) {
                 if (recipe.cast().test(cast)) {
-                    addCast(groups, shown, recipe.basin(), recipe.fluid(), cast);
+                    fluids.forEach(fluid -> addCast(groups, shown, recipe.basin(), fluid, cast));
                 }
             }
         }
