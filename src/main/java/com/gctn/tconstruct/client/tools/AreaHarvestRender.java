@@ -2,8 +2,6 @@
 package com.gctn.tconstruct.client.tools;
 
 import com.gctn.tconstruct.TinkersNirvana;
-import com.gctn.tconstruct.mixin.MiningOutlineInvoker;
-import com.gctn.tconstruct.mixin.MiningTargetAccessor;
 import com.gctn.tconstruct.tools.DualToolHarvest;
 import com.gctn.tconstruct.tools.ToolHarvest;
 import com.mojang.blaze3d.vertex.SheetedDecalTextureGenerator;
@@ -33,10 +31,10 @@ public final class AreaHarvestRender {
         if (player == null || player.isSpectator() || event.getCamera().getEntity() != player) { return; }
         BlockHitResult hit = event.getTarget();
         var camera = event.getCamera().getPosition();
-        var outlines = (MiningOutlineInvoker) event.getLevelRenderer();
+        var outlines = event.getLevelRenderer();
         for (BlockPos pos : targets(player, hit.getBlockPos(), hit, false)) {
             if (player.level().getWorldBorder().isWithinBounds(pos)) {
-                outlines.tconstruct$renderMiningOutline(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()),
+                outlines.renderHitOutline(event.getPoseStack(), event.getMultiBufferSource().getBuffer(RenderType.lines()),
                         player, camera.x, camera.y, camera.z, pos, player.level().getBlockState(pos));
             }
         }
@@ -51,7 +49,7 @@ public final class AreaHarvestRender {
         if (player == null || gameMode == null || !gameMode.isDestroying() || event.getCamera().getEntity() != player) { return; }
         int stage = gameMode.getDestroyStage();
         if (stage < 0 || stage >= ModelBakery.DESTROY_TYPES.size()) { return; }
-        BlockPos origin = ((MiningTargetAccessor) gameMode).tconstruct$destroyBlockPos();
+        BlockPos origin = gameMode.destroyBlockPos;
         BlockHitResult hit = minecraft.hitResult instanceof BlockHitResult block ? block : null;
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();

@@ -19,6 +19,7 @@ import com.gctn.tconstruct.gadgets.item.GlowballItem;
 import com.gctn.tconstruct.gadgets.block.entity.WoodenHopperBlockEntity;
 import com.gctn.tconstruct.gadgets.menu.WoodenHopperMenu;
 import com.gctn.tconstruct.init.BlockRegister;
+import com.gctn.tconstruct.init.TinkerRegistry;
 import com.gctn.tconstruct.init.ItemRegister;
 import com.gctn.tconstruct.smeltery.SmelteryModule;
 import net.minecraft.core.Direction;
@@ -124,24 +125,32 @@ public final class GadgetModule {
 
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TinkersNirvana.MODID);
     public static final Supplier<CreativeModeTab> TAB = TABS.register("gadgets", () -> CreativeModeTab.builder()
+            .withTabsBefore(TinkerRegistry.tabId("slime"))
             .title(Component.translatable("tab.tconsnirvana.gadgets"))
-            .icon(() -> STONE_TORCH_ITEM.get().getDefaultInstance())
+            .icon(() -> SlimeGear.SLINGS.get("green").get().getDefaultInstance())
             .displayItems((parameters, output) -> {
-                BLOCKS.forEach((name, block) -> {
-                    if (!name.equals("stone_wall_torch")) {
-                        output.accept(block.get());
-                    }
-                });
-                output.accept(STONE_ROD.get());
-                output.accept(GLOWBALL.get());
-                output.accept(EFLN.get());
-                RemainingGadgets.ITEMS.values().forEach(item -> output.accept(item.get()));
+                output.accept(STONE_TORCH_ITEM.get());
+                java.util.List.of(STONE_LADDER, PUNJI, RemainingGadgets.ITEM_RACK, RemainingGadgets.DRYING_RACK,
+                        WOODEN_RAIL, TRAPDOOR_RAIL).forEach(block -> output.accept(block.get()));
+                SlimeChannels.BLOCKS.forEach((color, block) -> { if (!color.equals("pink")) { output.accept(block.get()); } });
+                RemainingGadgets.BUILDING_BLOCKS.values().forEach(block -> output.accept(block.get()));
+                BLOCKS.forEach((id, block) -> { if (id.startsWith("brownstone_")) { output.accept(block.get()); } });
                 SlimeGear.SLINGS.forEach((color, item) -> { if (!color.equals("pink")) { output.accept(item.get()); } });
                 SlimeGear.BOOTS.forEach((color, item) -> { if (!color.equals("pink")) { output.accept(item.get()); } });
                 output.accept(SlimeGear.PIGGYBACK.get());
+                output.accept(GLOWBALL.get());
+                output.accept(EFLN.get());
+                output.accept(STONE_ROD.get());
                 FancyFrames.ITEMS.values().forEach(item -> output.accept(item.get()));
-                SlimeChannels.BLOCKS.forEach((color, block) -> { if (!color.equals("pink")) { output.accept(block.get()); } });
             }).build());
+
+    public static void addGeneralShapes(CreativeModeTab.Output output) {
+        output.accept(FIREWOOD.get());
+        for (String material : java.util.List.of("lavawood", "firewood", "mud_bricks")) {
+            output.accept(BLOCKS.get(material + "_slab").get());
+            output.accept(BLOCKS.get(material + "_stairs").get());
+        }
+    }
 
     private GadgetModule() {
     }

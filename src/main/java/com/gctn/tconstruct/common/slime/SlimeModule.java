@@ -6,6 +6,9 @@ package com.gctn.tconstruct.common.slime;
 
 import com.gctn.tconstruct.TinkersNirvana;
 import com.gctn.tconstruct.init.BlockRegister;
+import com.gctn.tconstruct.init.TinkerRegistry;
+import com.gctn.tconstruct.common.block.OreBlocks;
+import com.gctn.tconstruct.world.WorldModule;
 import com.gctn.tconstruct.init.ItemRegister;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -57,23 +60,21 @@ public final class SlimeModule {
                             .isSuffocating((state, level, pos) -> true)
                             .isViewBlocking((state, level, pos) -> true))));
         }
-        TABS.register("slime", () -> CreativeModeTab.builder().title(Component.translatable("tab.tconsnirvana.slime"))
-                .icon(() -> BALLS.get("blue").get().getDefaultInstance())
+        TABS.register("slime", () -> CreativeModeTab.builder()
+                .withTabsBefore(TinkerRegistry.tabId("smeltery"))
+                .title(Component.translatable("tab.tconsnirvana.slime"))
+                .icon(() -> WorldModule.SAPLINGS.get("blue").get().asItem().getDefaultInstance())
                 .displayItems((parameters, output) -> {
-                    // 粉色方块与原版一样隐藏，粉色史莱姆球仍可用于搜索与调试。
+                    // 粉色史莱姆方块与怀古一样隐藏。
                     FULL_BLOCKS.forEach((color, block) -> { if (!color.equals("pink")) { output.accept(block.get()); } });
                     CONGEALED.forEach((color, block) -> { if (!color.equals("pink")) { output.accept(block.get()); } });
-                    BALLS.values().forEach(item -> output.accept(item.get()));
-                    com.gctn.tconstruct.common.soil.SoilModule.BLOCKS.values().forEach(block -> output.accept(block.get()));
-                    com.gctn.tconstruct.common.soil.SoilModule.CRYSTALS.values().forEach(item -> output.accept(item.get()));
-                    output.accept(SlimeMobModule.BLUE_EGG.get());
-                    output.accept(SlimeMobModule.PURPLE_EGG.get());
-                    com.gctn.tconstruct.world.WorldModule.DIRT.values().forEach(block -> output.accept(block.get()));
-                    com.gctn.tconstruct.world.WorldModule.GRASS.values().forEach(block -> output.accept(block.get()));
-                    com.gctn.tconstruct.world.WorldModule.LEAVES.values().forEach(block -> output.accept(block.get()));
-                    com.gctn.tconstruct.world.WorldModule.PLANTS.values().forEach(block -> output.accept(block.get()));
-                    com.gctn.tconstruct.world.WorldModule.SAPLINGS.values().forEach(block -> output.accept(block.get()));
-                    com.gctn.tconstruct.world.WorldModule.VINES.values().forEach(block -> output.accept(block.get()));
+                    OreBlocks.entries().forEach(block -> output.accept(block.get()));
+                    WorldModule.DIRT.values().forEach(block -> output.accept(block.get()));
+                    WorldModule.GRASS.values().forEach(block -> output.accept(block.get()));
+                    WorldModule.LEAVES.values().forEach(block -> output.accept(block.get()));
+                    WorldModule.PLANTS.values().forEach(block -> output.accept(block.get()));
+                    WorldModule.SAPLINGS.values().forEach(block -> output.accept(block.get()));
+                    WorldModule.VINES.values().forEach(block -> output.accept(block.get()));
                 }).build());
     }
 

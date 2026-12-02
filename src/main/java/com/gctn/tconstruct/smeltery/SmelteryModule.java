@@ -7,6 +7,7 @@ package com.gctn.tconstruct.smeltery;
 
 import com.gctn.tconstruct.TinkersNirvana;
 import com.gctn.tconstruct.init.BlockRegister;
+import com.gctn.tconstruct.init.TinkerRegistry;
 import com.gctn.tconstruct.init.ItemRegister;
 import com.gctn.tconstruct.smeltery.block.SmelteryBlock;
 import com.gctn.tconstruct.smeltery.block.ChannelBlock;
@@ -136,14 +137,30 @@ public final class SmelteryModule {
                     .networkSynchronized(net.neoforged.neoforge.fluids.SimpleFluidContent.STREAM_CODEC));
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TinkersNirvana.MODID);
     public static final Supplier<CreativeModeTab> TAB = TABS.register("smeltery", () -> CreativeModeTab.builder()
+            .withTabsBefore(TinkerRegistry.tabId("tinker_tool_parts"))
             .title(Component.translatable("tab.tconsnirvana.smeltery")).icon(() -> TANK.get().asItem().getDefaultInstance())
             .displayItems((parameters, output) -> {
-                BLOCKS.values().forEach(block -> output.accept(block.get()));
-                SEARED_SHAPES.values().forEach(block -> output.accept(block.get()));
-                MATERIAL_BLOCKS.forEach(block -> output.accept(block.get()));
-                ITEMS.values().forEach(item -> output.accept(item.get()));
+                BLOCKS.values().stream().filter(block -> block.get().kind == SmelteryBlock.Kind.BRICK)
+                        .forEach(block -> output.accept(block.get()));
+                java.util.List.of(CONTROLLER, TANK, GAUGE, WINDOW, FAUCET, CHANNEL, TABLE, BASIN, DRAIN, GLASS, LADDER,
+                        FURNACE, TINKER_TANK).forEach(block -> output.accept(block.get()));
+                for (String shape : java.util.List.of("_slab", "_stairs")) {
+                    SEARED_SHAPES.forEach((id, block) -> {
+                        if (id.endsWith(shape)) { output.accept(block.get()); }
+                    });
+                }
+                for (String prefix : java.util.List.of("cast_", "clay_cast_")) {
+                    ITEMS.forEach((id, item) -> {
+                        if (id.startsWith(prefix)) { output.accept(item.get()); }
+                    });
+                }
                 SmelteryFluids.ENTRIES.values().forEach(fluid -> output.accept(fluid.bucket.get()));
             }).build());
+
+    public static void addGeneralBlocks(CreativeModeTab.Output output) {
+        MATERIAL_BLOCKS.forEach(block -> output.accept(block.get()));
+    }
+
     public static final Supplier<BlockEntityType<SmelteryBlockEntity>> CONTROLLER_ENTITY = ENTITIES.register("smeltery",
             () -> BlockEntityType.Builder.of(SmelteryBlockEntity::new, CONTROLLER.get()).build(null));
     public static final Supplier<BlockEntityType<TinkerTankBlockEntity>> TINKER_TANK_ENTITY = ENTITIES.register("tinker_tank",

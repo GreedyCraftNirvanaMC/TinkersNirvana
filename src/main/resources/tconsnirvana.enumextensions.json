@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "enum": "net/minecraft/client/model/HumanoidModel$ArmPose",
+      "name": "TCONSNIRVANA_CROSSBOW_CHARGE",
+      "constructor": "(ZLnet/neoforged/neoforge/client/IArmPoseTransformer;)V",
+      "parameters": {
+        "class": "com/gctn/tconstruct/client/tools/LauncherClient",
+        "field": "CROSSBOW_CHARGE"
+      }
+    }
+  ]
+}
