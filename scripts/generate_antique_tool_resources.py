@@ -224,7 +224,7 @@ for locale in ["zh_cn", "en_us"]:
         "tooltip.tconsnirvana.bow_stats": ["拉弓速度：%s；射程：%s；附加伤害：%s", "Draw speed: %s; range: %s; bonus damage: %s"],
         "tooltip.tconsnirvana.shaft_stats": ["弹药系数：%s；额外弹药：%s", "Ammo multiplier: %s; bonus ammo: %s"],
         "tooltip.tconsnirvana.fletching_stats": ["精度：%s；弹药系数：%s", "Accuracy: %s; ammo multiplier: %s"],
-        "message.tconsnirvana.moss_levels": ["需要至少5级经验。", "At least 5 experience levels are required."],
+        "message.tconsnirvana.moss_levels": ["需要至少 %s 级经验。", "At least %s experience levels are required."],
         "tooltip.tconsnirvana.coating": ["包覆材料：%s", "Coating: %s"],
         "block.tconsnirvana.toolforge": ["工具锻造台", "Tool Forge"],
         "item.tconsnirvana.toolforge": ["工具锻造台", "Tool Forge"],

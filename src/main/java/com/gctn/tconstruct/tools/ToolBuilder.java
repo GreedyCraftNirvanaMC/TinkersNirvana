@@ -94,8 +94,11 @@ public final class ToolBuilder {
             stats.durability = stats.baseDurability = 999999;
             stats.attack = stats.miningSpeed = 999999;
         }
+        // 怀古独立保存损坏标记。新版按损耗是否达到上限判断，提升上限时不能让坏工具免费复原。
+        boolean broken = TinkerTools.isBroken(tool);
+        int damage = tool.getDamageValue();
         tool.set(DataComponents.MAX_DAMAGE, Math.max(1, stats.durability));
-        tool.set(DataComponents.DAMAGE, Math.min(tool.getDamageValue(), tool.getMaxDamage()));
+        tool.set(DataComponents.DAMAGE, broken ? tool.getMaxDamage() : Math.min(damage, tool.getMaxDamage()));
         List<Tool.Rule> rules = new ArrayList<>();
         var incorrectBlocks = HarvestLevels.getIncorrectBlocksForDrops(stats.harvestLevel);
         if (definition.action() != ToolDefinition.Action.MATTOCK) {

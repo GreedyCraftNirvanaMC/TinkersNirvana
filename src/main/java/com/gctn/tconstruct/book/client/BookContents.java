@@ -219,8 +219,11 @@ public final class BookContents {
         }
         return new Structure(size.get(0).getAsInt(), size.get(1).getAsInt(), size.get(2).getAsInt(), blocks.values().stream().filter(block -> !block.state().isAir()).sorted(Comparator.comparingInt(PlacedBlock::y).thenComparingInt(PlacedBlock::x).thenComparingInt(PlacedBlock::z)).toList());
     }
-    private static <T extends Comparable<T>> BlockState property(BlockState state, String name, String value) {
-        Property<T> property = (Property<T>) state.getBlock().getStateDefinition().getProperty(name);
-        return property == null ? state : property.getValue(value).map(parsed -> state.setValue(property, parsed)).orElse(state);
+    private static BlockState property(BlockState state, String name, String value) {
+        var property = state.getBlock().getStateDefinition().getProperty(name);
+        return property == null ? state : withProperty(state, property, value);
+    }
+    private static <T extends Comparable<T>> BlockState withProperty(BlockState state, Property<T> property, String value) {
+        return property.getValue(value).map(parsed -> state.setValue(property, parsed)).orElse(state);
     }
 }

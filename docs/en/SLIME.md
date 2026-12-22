@@ -9,13 +9,19 @@ from the creative tab, as in TinkersAntique.
 
 Pack four same-color slimeballs in a square to make congealed slime, or nine
 in a full crafting grid to make a slime block. Craft a block by itself to recover
-four or nine slimeballs. Pink blocks have no ordinary packing or unpacking
-recipes. Antique's fallback recipes turn a vanilla slimeball plus blue, purple, or orange dye into the corresponding blue,
+four or nine slimeballs. Four mixed slimeballs in a square make pink congealed
+slime, which unpacks into four pink slimeballs.
+
+The dye recipes turn a vanilla slimeball plus blue, purple, or orange dye into the corresponding blue,
 purple, or magma slimeball. Blood slimeballs can be cast from blood.
 
+Place a grass block in the center of the crafting grid and a slimeball on each
+of its four sides. Blue, purple, and magma slimeballs produce blue, purple, and
+orange slimy grass on ordinary dirt, respectively.
+
 Ordinary slime blocks use vanilla slime bounce, careful walking, and piston
-behavior. Colored slime blocks stick to other movable blocks and each other;
-they follow modern vanilla slime's separation from honey blocks. Congealed slime
+behavior. Colored slime blocks stick to other movable blocks and each other.
+They separate from honey blocks like vanilla slime. Congealed slime
 has a full-block appearance and support surface, with a 10/16-height collision
 surface, friction 0.5, and no piston adhesion. Living entities and dropped items
 landing faster than 0.25 blocks per tick rebound at 1.2 times their downward
@@ -42,11 +48,10 @@ hunger. Nutrition, saturation, and effects match Antique:
 Tooltips use translated effect names. New game text supports English and
 Simplified Chinese.
 
-In `tconsnirvana-common.toml`, `general.matchVanillaSlimeblock` defaults to `false`:
-nine mixed slimeballs make a vanilla slime block. Set it to `true` to make the
-hidden pink slime block instead. Uniform blue, purple, blood, and magma grids
-always use their own block recipes. Uniform green remains the vanilla result;
-uniform pink only matches the mixed fallback when this option is enabled.
+In `tconsnirvana-common.toml`, `general.matchVanillaSlimeblock` defaults to `false`,
+so nine mixed slimeballs make a vanilla slime block. Set it to `true` to make the
+hidden pink slime block instead. Same-color recipes always preserve the color
+for all six types of slimeball.
 
 Green, blue, purple, and blood slimeballs melt to 250 mB of their matching fluid.
 Their congealed blocks melt to 1,000 mB; an empty casting basin casts a congealed

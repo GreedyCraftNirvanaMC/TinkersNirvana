@@ -117,6 +117,10 @@ public final class ToolRanged {
                 var legacy = tool.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
                 boolean prepaid = !legacy.isEmpty();
                 ItemStack ammo = loadedAmmo(item, tool, player);
+                // NeoForge 的十字弓以 1 表示已上弦。取消发射时保留就绪状态和旧存档预扣的弩箭。
+                if (!ammo.isEmpty() && EventHooks.onArrowLoose(tool, level, player, 1, true) < 0) {
+                    return InteractionResultHolder.consume(tool);
+                }
                 if (ammo.isEmpty() || shoot(item, tool, ammo, player, 1, 1, hand, prepaid)) {
                     setLoaded(tool, false);
                     tool.remove(DataComponents.CHARGED_PROJECTILES);
@@ -237,7 +241,8 @@ public final class ToolRanged {
         AbstractArrow arrow = !plainCrossbowArrow && pickup.getItem() instanceof ArrowItem vanilla
                 ? vanilla.createArrow(player.level(), pickup, player, firedFrom)
                 : new AntiqueProjectile(player.level(), player, pickup, traits, firedFrom);
-        saveLauncher(arrow, firedFrom);
+        // 匠魂投射物的构造器已经记录发射器，保留附属可读取的独立词条快照。
+        if (!(arrow instanceof AntiqueProjectile)) { saveLauncher(arrow, firedFrom); }
         arrow.getPersistentData().put("TinkerTool", traits.save(player.registryAccess()));
         float range = shuriken ? 1 : Math.max(.1F, ToolBuilder.savedStats(tool).getFloat("Range"));
         float speed = switch (launcher.definition().action()) {

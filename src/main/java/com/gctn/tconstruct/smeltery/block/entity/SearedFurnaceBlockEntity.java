@@ -253,12 +253,13 @@ public class SearedFurnaceBlockEntity extends BaseContainerBlockEntity implement
                 } else {
                     heat[slot] += temperature / 100;
                     heated = true;
-                    setChanged();
                 }
             }
         }
         if (heated) {
             fuel--;
+            // 同一炉次的所有槽一起保存，避免每加热一个槽都触发一次相邻比较器更新。
+            setChanged();
         }
         if (heating != heated) {
             heating = heated;

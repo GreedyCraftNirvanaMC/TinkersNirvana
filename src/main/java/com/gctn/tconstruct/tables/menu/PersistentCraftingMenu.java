@@ -4,7 +4,6 @@ package com.gctn.tconstruct.tables.menu;
 import com.gctn.tconstruct.tables.WorkshopModule;
 import com.gctn.tconstruct.tables.block.entity.WorkshopBlockEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,7 +17,6 @@ import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
@@ -32,7 +30,7 @@ public class PersistentCraftingMenu extends RecipeBookMenu<CraftingInput, Crafti
     private final CraftingContainer grid;
     private final ResultContainer result = new ResultContainer();
     private final NearbyInventory nearby;
-    private boolean placingRecipe;
+    private boolean updatingGrid;
     public PersistentCraftingMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buf) { this(id, inventory, buf.readBlockPos(), null, NearbyInventory.read(buf)); }
     public PersistentCraftingMenu(int id, Inventory inventory, WorkshopBlockEntity entity) {
         this(id, inventory, entity.getBlockPos(), entity, NearbyInventory.find(inventory.player, entity.getBlockPos(), WorkshopModule.Kind.CRAFTING));
@@ -47,6 +45,17 @@ public class PersistentCraftingMenu extends RecipeBookMenu<CraftingInput, Crafti
                 ItemStack fresh = recipeResult();
                 return !fresh.isEmpty() && ItemStack.isSameItemSameComponents(fresh, getItem()) && fresh.getCount() == getItem().getCount();
             }
+            @Override public void onTake(Player player, ItemStack stack) {
+                // 原版逐槽扣料并放回容器物品。只在整批处理完后匹配下一份配方，
+                // 避免为每个中间状态扫描配方表、向客户端发送瞬时结果。
+                updatingGrid = true;
+                try {
+                    super.onTake(player, stack);
+                } finally {
+                    updatingGrid = false;
+                    updateResult();
+                }
+            }
         });
         for (int row = 0; row < 3; row++) { for (int col = 0; col < 3; col++) { addSlot(new Slot(grid, row * 3 + col, 30 + col * 18, 17 + row * 18)); } }
         for (int row = 0; row < 3; row++) { for (int col = 0; col < 9; col++) { addSlot(new Slot(inventory, 9 + row * 9 + col, 8 + col * 18, 84 + row * 18)); } }
@@ -59,16 +68,17 @@ public class PersistentCraftingMenu extends RecipeBookMenu<CraftingInput, Crafti
     private ItemStack recipeResult() {
         var level = inventory.player.level();
         if (level.isClientSide) { return result.getItem(0); }
-        var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid.asCraftInput(), level);
+        CraftingInput input = grid.asCraftInput();
+        var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
         if (recipe.isEmpty() || !result.setRecipeUsed(level, (ServerPlayer) inventory.player, recipe.get())) { return ItemStack.EMPTY; }
-        ItemStack output = recipe.get().value().assemble(grid.asCraftInput(), level.registryAccess());
+        ItemStack output = recipe.get().value().assemble(input, level.registryAccess());
         return output.isItemEnabled(level.enabledFeatures()) ? output : ItemStack.EMPTY;
     }
     @Override public void slotsChanged(Container container) {
         updateResult();
     }
     private void updateResult() {
-        if (!placingRecipe && !inventory.player.level().isClientSide) {
+        if (!updatingGrid && !inventory.player.level().isClientSide) {
             ItemStack output = recipeResult();
             if (ItemStack.matches(result.getItem(0), output)) { return; }
             result.setItem(0, output);
@@ -76,15 +86,19 @@ public class PersistentCraftingMenu extends RecipeBookMenu<CraftingInput, Crafti
             ((ServerPlayer) inventory.player).connection.send(new ClientboundContainerSetSlotPacket(containerId, incrementStateId(), 0, output));
         }
     }
-    @Override public void broadcastChanges() { if (!placingRecipe) { updateResult(); } super.broadcastChanges(); }
-    @Override public boolean stillValid(Player player) { return nearby.valid() && WorkshopModule.isTable(player.level(), pos) && player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) <= 64; }
+    @Override public void broadcastChanges() { updateResult(); super.broadcastChanges(); }
+    @Override public boolean stillValid(Player player) {
+        return (entity == null || entity.stillValid(player)) && nearby.valid()
+                && player.level().getBlockState(pos).is(WorkshopModule.BLOCKS.get(WorkshopModule.Kind.CRAFTING).get())
+                && player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) <= 64;
+    }
     @Override public boolean clickMenuButton(Player player, int id) {
         if (!stillValid(player)) { return false; }
         if (nearby.click(id)) { broadcastFullState(); return true; }
         return WorkshopModule.navigate(player, pos, id);
     }
-    @Override public void beginPlacingRecipe() { placingRecipe = true; }
-    @Override public void finishPlacingRecipe(RecipeHolder<CraftingRecipe> recipe) { placingRecipe = false; slotsChanged(grid); }
+    @Override public void beginPlacingRecipe() { updatingGrid = true; }
+    @Override public void finishPlacingRecipe(RecipeHolder<CraftingRecipe> recipe) { updatingGrid = false; slotsChanged(grid); }
     @Override public void fillCraftSlotsStackedContents(StackedContents contents) { grid.fillStackedContents(contents); }
     @Override public void clearCraftingContent() { grid.clearContent(); result.clearContent(); slotsChanged(grid); }
     @Override public boolean recipeMatches(RecipeHolder<CraftingRecipe> recipe) { return recipe.value().matches(grid.asCraftInput(), inventory.player.level()); }
@@ -99,15 +113,14 @@ public class PersistentCraftingMenu extends RecipeBookMenu<CraftingInput, Crafti
         if (index < 0 || index >= slots.size()) { return ItemStack.EMPTY; }
         Slot slot = slots.get(index);
         if (!slot.hasItem() || !slot.mayPickup(player)) { return ItemStack.EMPTY; }
+        if (index >= 46) { return nearby.quickMoveToPlayer(index - 46); }
         ItemStack stack = slot.getItem(), original = stack.copy();
         if (index == 0) {
             stack.getItem().onCraftedBy(stack, player.level(), player);
             if (!moveItemStackTo(stack, 10, 46, true)) { return ItemStack.EMPTY; }
             slot.onQuickCraft(stack, original);
-        } else if (index >= 46) {
-            if (!moveItemStackTo(stack, 10, 46, false)) { return ItemStack.EMPTY; }
         } else if (index >= 10) {
-            if (!moveItemStackTo(stack, 1, 10, false) && !moveItemStackTo(stack, 46, slots.size(), false)
+            if (!moveItemStackTo(stack, 1, 10, false) && !nearby.quickMoveFromPlayer(stack)
                     && !moveItemStackTo(stack, index < 37 ? 37 : 10, index < 37 ? 46 : 37, false)) { return ItemStack.EMPTY; }
         } else if (!moveItemStackTo(stack, 10, 46, false)) { return ItemStack.EMPTY; }
         if (stack.getCount() == original.getCount()) { return ItemStack.EMPTY; }

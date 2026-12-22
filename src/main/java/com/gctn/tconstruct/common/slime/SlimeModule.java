@@ -43,6 +43,8 @@ public final class SlimeModule {
     public static final Map<String, Supplier<Item>> BALLS = new LinkedHashMap<>();
     private static final DeferredRegister<RecipeSerializer<?>> RECIPES = DeferredRegister.create(Registries.RECIPE_SERIALIZER, TinkersNirvana.MODID);
     public static final Supplier<RecipeSerializer<SlimeMixingRecipe>> MIXING = RECIPES.register("slime_mixing", () -> new SimpleCraftingRecipeSerializer<>(SlimeMixingRecipe::new));
+    public static final Supplier<RecipeSerializer<SlimeMixingRecipe>> CONGEALED_MIXING = RECIPES.register("congealed_slime_mixing",
+            () -> new SimpleCraftingRecipeSerializer<>(category -> new SlimeMixingRecipe(category, true)));
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TinkersNirvana.MODID);
 
     static {

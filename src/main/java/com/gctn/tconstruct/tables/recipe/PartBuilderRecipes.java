@@ -55,7 +55,8 @@ public final class PartBuilderRecipes {
         ItemStack result = part.create(material);
         if (result.isEmpty()) { return null; }
         int outputCount = Math.round(value / part.cost());
-        if (outputCount < 1 || outputCount > 64 || Math.abs(value - part.cost() * outputCount) > 0.001F) { return null; }
+        if (outputCount < 1 || outputCount > Math.min(container.getMaxStackSize(), result.getMaxStackSize())
+                || Math.abs(value - part.cost() * outputCount) > 0.001F) { return null; }
         result.setCount(outputCount);
         return new Plan(result, counts);
     }
@@ -70,19 +71,22 @@ public final class PartBuilderRecipes {
                 inputs.add(new Input(slot, stack.getCount(), match));
             }
         }
+        if (inputs.isEmpty()) { return null; }
         // Mantle 优先消耗价值高的匹配项，并让不能用于当前部件的材料留在原槽。
         inputs.sort(java.util.Comparator.comparingDouble((Input input) -> input.match().value()).reversed());
         for (Material material : TinkerMaterials.materials) {
             float value = 0;
-            int[] counts = new int[6];
+            // 菜单同步时会反复计算预览，只为实际放入的材料分配扣料表。
+            int[] counts = null;
             for (Input input : inputs) {
                 if (input.match().material() != material) { continue; }
+                if (counts == null) { counts = new int[6]; }
                 while (counts[input.slot()] < input.count() && value + .0001F < part.cost()) {
                     value += input.match().value();
                     counts[input.slot()]++;
                 }
             }
-            if (value + .0001F < part.cost()) { continue; }
+            if (counts == null || value + .0001F < part.cost()) { continue; }
             ItemStack result = part.create(material);
             if (result.isEmpty()) { continue; }
             // 怀古只返还完整碎片。少于半份的尾料不影响部件产出。
@@ -112,7 +116,9 @@ public final class PartBuilderRecipes {
     public record Plan(ItemStack result, int[] counts, ItemStack remainder) {
         public Plan(ItemStack result, int[] counts) { this(result, counts, ItemStack.EMPTY); }
         public void consume(Container container) {
-            for (int slot = 1; slot < 6; slot++) { container.removeItem(slot, counts[slot]); }
+            for (int slot = 1; slot < 6; slot++) {
+                if (counts[slot] > 0) { container.removeItem(slot, counts[slot]); }
+            }
             if (!remainder.isEmpty()) {
                 ItemStack existing = container.getItem(6);
                 ItemStack output = remainder.copy();

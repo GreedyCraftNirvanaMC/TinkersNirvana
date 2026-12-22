@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-**版本 1.21.1-1.0.6 · Minecraft Java 版 1.21.1 · NeoForge**
+**版本 1.21.1-1.0.8 · Minecraft Java 版 1.21.1 · NeoForge**
 
 TinkersNirvana 将《匠魂怀古》移植到 Minecraft 1.21.1。你可以用不同材质的部件组装工具，借助强化定制工具，并使用冶炼炉、工匠储罐和焦黑熔炉加工材料。移植版包含工坊、史莱姆空岛、实用装置、游戏内宝典《匠魂宝典》，以及重新绘制的方块和物品贴图。
 
@@ -17,6 +17,8 @@ TinkersNirvana 将《匠魂怀古》移植到 Minecraft 1.21.1。你可以用不
 ## 从源码构建
 
 使用 JDK 21 执行 `./gradlew build`。Windows 下执行 `.\gradlew.bat build`。构建生成的模组 JAR 位于 `build/libs/`。
+
+构建时会编译 `src/gametest/` 下的回归测试。执行 `./gradlew runGameTestServer` 或 `.\gradlew.bat runGameTestServer` 即可在独立目录 `run/gameTestServer/` 中运行测试。发布的 JAR 不包含测试类和测试结构模板。
 
 ## 可选联动
 

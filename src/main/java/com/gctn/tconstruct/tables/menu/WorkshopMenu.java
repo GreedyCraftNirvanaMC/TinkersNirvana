@@ -146,19 +146,27 @@ public class WorkshopMenu extends AbstractContainerMenu {
     }
     private ItemStack preview() {
         if (kind == Kind.PART_BUILDER) { var plan = PartBuilderRecipes.planWithRemainder(backing); return plan == null ? ItemStack.EMPTY : plan.result(); }
-        if (kind != Kind.STENCIL || selection() < 0 || selection() >= patterns().size() || !(backing.getItem(0).getItem() instanceof PatternItem)) { return ItemStack.EMPTY; }
+        if (kind != Kind.STENCIL || selection() < 0 || !(backing.getItem(0).getItem() instanceof PatternItem)) { return ItemStack.EMPTY; }
         if (!Config.REUSE_STENCIL.get() && TinkerDataComponents.getMaterialTag(backing.getItem(0)).contains("Pattern")) { return ItemStack.EMPTY; }
+        var choices = patterns();
+        if (selection() >= choices.size()) { return ItemStack.EMPTY; }
         ItemStack output = new ItemStack(PatternItem.PATTERN.get());
-        CompoundTag tag = new CompoundTag(); tag.putString("Pattern", patterns().get(selection()).id());
+        CompoundTag tag = new CompoundTag(); tag.putString("Pattern", choices.get(selection()).id());
         output.set(TinkerDataComponents.TINKER_MATERIAL.get(), CustomData.of(tag));
         return output;
     }
     private void consume() {
-        if (inventory.player.level().isClientSide || preview().isEmpty()) { return; }
+        if (inventory.player.level().isClientSide) { return; }
         consuming = true;
         try {
-            if (kind == Kind.STENCIL) { backing.removeItem(0, 1); }
-            else { var plan = PartBuilderRecipes.planWithRemainder(backing); if (plan != null) { plan.consume(backing); } }
+            if (kind == Kind.STENCIL) {
+                if (preview().isEmpty()) { return; }
+                backing.removeItem(0, 1);
+            } else {
+                var plan = PartBuilderRecipes.planWithRemainder(backing);
+                if (plan == null) { return; }
+                plan.consume(backing);
+            }
             backing.setChanged();
         } finally { consuming = false; }
         slotsChanged(backing);
@@ -172,13 +180,12 @@ public class WorkshopMenu extends AbstractContainerMenu {
         if (index < 0 || index >= slots.size()) { return ItemStack.EMPTY; }
         Slot slot = slots.get(index);
         if (!slot.hasItem() || !slot.mayPickup(player)) { return ItemStack.EMPTY; }
+        if (index >= playerEnd) { return nearby.quickMoveToPlayer(index - playerEnd); }
         ItemStack stack = slot.getItem(), original = stack.copy();
         if (index < playerStart) {
             if (!moveItemStackTo(stack, playerStart, playerEnd, !kind.storage() && index == 0)) { return ItemStack.EMPTY; }
-        } else if (index >= playerEnd) {
-            if (!moveItemStackTo(stack, playerStart, playerEnd, false)) { return ItemStack.EMPTY; }
         } else if (!moveItemStackTo(stack, kind.storage() ? 0 : 1, kind == Kind.PART_BUILDER ? 7 : playerStart, false)
-                && !moveItemStackTo(stack, playerEnd, slots.size(), false)) { return ItemStack.EMPTY; }
+                && !nearby.quickMoveFromPlayer(stack)) { return ItemStack.EMPTY; }
         if (stack.getCount() == original.getCount()) { return ItemStack.EMPTY; }
         if (stack.isEmpty()) { slot.setByPlayer(ItemStack.EMPTY); } else { slot.setChanged(); }
         slot.onTake(player, stack);

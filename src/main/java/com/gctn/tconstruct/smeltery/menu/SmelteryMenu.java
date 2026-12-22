@@ -108,6 +108,11 @@ public class SmelteryMenu extends AbstractContainerMenu {
         int row = slot / 3 - (paged ? 0 : firstRow);
         return new Slot(window, slot, -sideWidth + 18 + slot % 3 * 22, 8 + row * 18) {
             @Override
+            public ItemStack getItem() {
+                // 结构缩小时，旁观者仍可能在关闭菜单前请求一次完整同步。
+                return !client && inventory.getContainerSize() != count ? ItemStack.EMPTY : super.getItem();
+            }
+            @Override
             public int getMaxStackSize() {
                 return furnace ? 16 : 1;
             }
@@ -201,8 +206,12 @@ public class SmelteryMenu extends AbstractContainerMenu {
 
     @Override
     public void broadcastChanges() {
+        // ServerPlayer 先同步再检查 stillValid，此时控制器可能已经缩减了槽数。
+        if (!client && controller.getContainerSize() != count) {
+            return;
+        }
         super.broadcastChanges();
-        if (client || controller.getContainerSize() != count || !(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)) {
+        if (client || !(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)) {
             return;
         }
         java.util.List<Integer> changes = new java.util.ArrayList<>();
@@ -266,8 +275,17 @@ public class SmelteryMenu extends AbstractContainerMenu {
         }
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
-        boolean moved = index < inputCount ? moveItemStackTo(stack, inputCount, slots.size(), true)
-                : paged || furnace ? moveIntoInventory(stack) : moveItemStackTo(stack, 0, inputCount, false);
+        if (index < inputCount) {
+            // 背包只容纳部分物品时，先用副本计算转移量，再让控制器按剩余批量重算热量。
+            // 直接修改槽中的堆叠会绕过 removeItem，也无法区分正在烧制的原料和成品。
+            ItemStack remainder = stack.copy();
+            if (!moveItemStackTo(remainder, inputCount, slots.size(), true)) {
+                return ItemStack.EMPTY;
+            }
+            slot.onTake(player, slot.remove(original.getCount() - remainder.getCount()));
+            return original;
+        }
+        boolean moved = paged || furnace ? moveIntoInventory(stack) : moveItemStackTo(stack, 0, inputCount, false);
         if (!moved) {
             return ItemStack.EMPTY;
         }

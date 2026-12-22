@@ -34,7 +34,6 @@ final class ProcessingCategory implements IRecipeCategory<RecipeCatalog.Display>
     private final Component title;
     private final IDrawable icon;
     private final IDrawable slot;
-    private final IDrawable background;
     private final IIngredientRenderer<ItemStack> countedItemRenderer;
     private final int inputColumns;
 
@@ -43,7 +42,6 @@ final class ProcessingCategory implements IRecipeCategory<RecipeCatalog.Display>
         title = Component.translatable("jei.tconsnirvana." + kind.id());
         icon = helper.createDrawableItemStack(new ItemStack(kind.station.get()));
         slot = helper.getSlotDrawable();
-        background = helper.createBlankDrawable(WIDTH, HEIGHT);
         countedItemRenderer = new CountedItemRenderer(itemRenderer);
         inputColumns = switch (kind) {
             case ALLOYING -> 4;
@@ -59,7 +57,6 @@ final class ProcessingCategory implements IRecipeCategory<RecipeCatalog.Display>
     @Override public RecipeType<RecipeCatalog.Display> getRecipeType() { return type; }
     @Override public Component getTitle() { return title; }
     @Override public IDrawable getIcon() { return icon; }
-    @Override public IDrawable getBackground() { return background; }
     @Override public int getWidth() { return WIDTH; }
     @Override public int getHeight() { return HEIGHT; }
 

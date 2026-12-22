@@ -809,7 +809,7 @@
   "tooltip.tconsnirvana.bow_stats": "拉弓速度：%s；射程：%s；附加伤害：%s",
   "tooltip.tconsnirvana.shaft_stats": "弹药系数：%s；额外弹药：%s",
   "tooltip.tconsnirvana.fletching_stats": "精度：%s；弹药系数：%s",
-  "message.tconsnirvana.moss_levels": "需要至少5级经验。",
+  "message.tconsnirvana.moss_levels": "需要至少 %s 级经验。",
   "block.tconsnirvana.toolforge": "工具锻造台",
   "item.tconsnirvana.toolforge": "工具锻造台",
   "death.attack.tconsnirvana.prickly": "%s因尖刺倒下了",

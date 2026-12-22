@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md)
 
-**Version 1.21.1-1.0.6 · Minecraft Java Edition 1.21.1 · NeoForge**
+**Version 1.21.1-1.0.8 · Minecraft Java Edition 1.21.1 · NeoForge**
 
 TinkersNirvana ports TinkersAntique to Minecraft 1.21.1. Assemble tools from parts made of different materials, customize them with modifiers, and process materials in the Smeltery, Tinker Tank, and Seared Furnace. The port includes workshops, slime islands, gadgets, the in-game *Materials and You* guide, and refreshed block and item textures.
 
@@ -17,6 +17,8 @@ Update custom data packs, resource packs and scripts that refer to the old names
 ## Build from source
 
 Run `./gradlew build` with JDK 21. On Windows, run `.\gradlew.bat build`. The mod JAR is written to `build/libs/`.
+
+The build compiles the regression tests in `src/gametest/`. Run `./gradlew runGameTestServer` or `.\gradlew.bat runGameTestServer` to execute them in `run/gameTestServer/`. The tests and their structure template stay out of the release JAR.
 
 ## Optional integrations
 

@@ -40,6 +40,7 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
 public final class ToolGameplayEvents {
     // 该键写入玩家存档，沿用旧值以便恢复重启前已保留的灵魂绑定物品。
     private static final String SOULBOUND = "tconstruct:soulbound_items";
+    private static final int MENDING_MOSS_LEVELS = 10;
     private ToolGameplayEvents() {}
 
     @SubscribeEvent
@@ -255,19 +256,28 @@ public final class ToolGameplayEvents {
 
     @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
     public static void moss(PlayerInteractEvent.RightClickBlock event) {
-        if (!event.getItemStack().is(ToolSupplies.item("moss"))
+        if (!event.getItemStack().is(ToolSupplies.item("moss")) || event.getEntity().isSpectator()
+                || event.getUseItem().isFalse() || event.getUseBlock().isFalse()
                 || event.getLevel().getBlockState(event.getPos()).getEnchantPowerBonus(event.getLevel(), event.getPos()) < 1) { return; }
         Player player = event.getEntity();
-        if (event.getLevel().isClientSide) { return; }
-        if (player.experienceLevel < 5 && !player.getAbilities().instabuild) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.tconsnirvana.moss_levels"), true);
-        } else {
-            if (!player.getAbilities().instabuild) { event.getItemStack().shrink(1); player.giveExperienceLevels(-5); }
-            ItemStack result = new ItemStack(ToolSupplies.item("mending_moss"));
-            if (!player.addItem(result)) { player.drop(result, false); }
-            player.playSound(net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, 1, 1);
-        }
         event.setCanceled(true);
         event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        if (event.getLevel().isClientSide) { return; }
+        ItemStack result = new ItemStack(ToolSupplies.item("mending_moss"));
+        if (!player.getAbilities().instabuild) {
+            int before = player.experienceLevel;
+            if (before < MENDING_MOSS_LEVELS) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "message.tconsnirvana.moss_levels", MENDING_MOSS_LEVELS), true);
+                return;
+            }
+            // 沿用怀古的附魔扣级流程。若其他模组取消了等级变化，也不能扣材料、发放成品。
+            player.onEnchantmentPerformed(result, MENDING_MOSS_LEVELS);
+            if (player.experienceLevel >= before) { return; }
+            event.getItemStack().shrink(1);
+        }
+        if (!player.addItem(result)) { player.drop(result, false); }
+        event.getLevel().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP,
+                player.getSoundSource(), 1, 1);
     }
 }

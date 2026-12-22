@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "group": "tconsnirvana:slime_grass",
+  "category": "building",
+  "pattern": [
+    " B ",
+    "BAB",
+    " B "
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:grass_block"
+    },
+    "B": {
+      "item": "tconsnirvana:slimeball_magma"
+    }
+  },
+  "result": {
+    "id": "tconsnirvana:slime_grass_orange_vanilla"
+  }
+}

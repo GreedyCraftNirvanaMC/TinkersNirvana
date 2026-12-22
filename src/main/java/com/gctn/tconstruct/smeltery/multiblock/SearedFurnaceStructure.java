@@ -59,8 +59,13 @@ public record SearedFurnaceStructure(BlockPos min, BlockPos max, List<BlockPos> 
                     boolean sideX = x == west || x == east;
                     boolean sideZ = z == north || z == south;
                     if (sideX || sideZ) {
-                        boolean tank = sideX && sideZ && fuelTank(level.getBlockState(pos));
-                        valid &= available(level, pos, controller) && (pos.equals(controller) || brick(level.getBlockState(pos)) || tank);
+                        // 外角可能单独落在未加载的区块里，读取方块状态之前也要检查区块。
+                        if (!available(level, pos, controller)) {
+                            return null;
+                        }
+                        BlockState state = level.getBlockState(pos);
+                        boolean tank = sideX && sideZ && fuelTank(state);
+                        valid &= pos.equals(controller) || brick(state) || tank;
                         layer.add(pos);
                         if (tank) {
                             layerTanks.add(pos);

@@ -71,7 +71,7 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     }
 
     public void tick() {
-        if (needsCheck || tick == 0 && (!active || ++fullCheck >= 15)) {
+        if (needsCheck || tick == 0 && (!active() || ++fullCheck >= 15)) {
             fullCheck = 0;
             needsCheck = false;
             checkStructure();
@@ -240,13 +240,22 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
 
     private void heatItems() {
         boolean heated = false;
+        ItemStack previous = ItemStack.EMPTY;
+        SmelteryRecipes.Melting recipe = null;
         for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).isEmpty()) {
+            ItemStack stack = items.get(i);
+            if (stack.isEmpty()) {
                 heat[i] = 0;
                 continue;
             }
-            updateRequired(i);
-            if (required[i] == 0) {
+            // 一组矿石会拆成多个单物品槽。仅在本次加热中复用相同物品和组件的匹配结果，
+            // 这样下一轮仍会读取最新的材料、标签和矿石倍率。
+            if (!ItemStack.matches(stack, previous)) {
+                previous = stack;
+                recipe = SmelteryRecipes.findMelting(stack);
+            }
+            updateRequired(i, recipe);
+            if (recipe == null || required[i] == 0) {
                 continue;
             }
             if (fuel <= 0) {
@@ -255,7 +264,7 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
             }
             if (temperature >= required[i] / 8) {
                 if (heat[i] >= required[i]) {
-                    melt(i);
+                    melt(i, recipe);
                 } else {
                     heat[i] += temperature / 100;
                     heated = true;
@@ -273,9 +282,10 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
         }
     }
 
-    private void melt(int slot) {
-        SmelteryRecipes.Melting recipe = SmelteryRecipes.findMelting(items.get(slot));
-        if (recipe == null) {
+    private void melt(int slot, SmelteryRecipes.Melting recipe) {
+        // 满炉时无法接收任何熔液。按怀古的顺序先置满炉标志，避免反复通知附属。
+        if (liquids.amount() >= liquids.capacity()) {
+            heat[slot] = required[slot] * 2 + 1;
             return;
         }
         SmelteryEvents.Melting event = NeoForge.EVENT_BUS.post(new SmelteryEvents.Melting(this, items.get(slot), recipe.output()));
@@ -321,7 +331,7 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     }
 
     private void alloy() {
-        if (liquids.amount() > liquids.capacity()) {
+        if (liquids.fluids().isEmpty() || liquids.amount() > liquids.capacity()) {
             return;
         }
         for (SmelteryRecipes.Alloy recipe : SmelteryRecipes.ALLOYS) {
@@ -373,7 +383,10 @@ public class SmelteryBlockEntity extends BaseContainerBlockEntity implements Hea
     }
 
     private void updateRequired(int slot) {
-        SmelteryRecipes.Melting recipe = items.get(slot).isEmpty() ? null : SmelteryRecipes.findMelting(items.get(slot));
+        updateRequired(slot, items.get(slot).isEmpty() ? null : SmelteryRecipes.findMelting(items.get(slot)));
+    }
+
+    private void updateRequired(int slot, SmelteryRecipes.Melting recipe) {
         int next = recipe == null ? 0 : recipe.heat() * 8;
         if (required[slot] != next) {
             // 重载数据包后可能换了熔化配方，旧的加热进度不能带进新的要求。

@@ -11,6 +11,8 @@ public enum Mode {
     BROADSWORD, LONGSWORD, RAPIER, FRYPAN, BATTLESIGN, CLEAVER,
     SHORTBOW, LONGBOW, CROSSBOW, ARROW, BOLT, SHURIKEN;
 
+    private static final Mode[] MODES = values();
+
     public int getButtonId() {
         return this.ordinal();
     }
@@ -23,10 +25,9 @@ public enum Mode {
     }
 
     public static Mode byButtonId(int id) {
-        Mode[] modes = values();
-        if (id < 0 || id >= modes.length) {
+        if (id < 0 || id >= MODES.length) {
             return null;
         }
-        return modes[id];
+        return MODES[id];
     }
 }
