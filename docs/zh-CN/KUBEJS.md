@@ -2,7 +2,7 @@
 
 [首页](../../README.zh-CN.md) · [Java 附属开发](TOOL_API.md) · [English](../en/KUBEJS.md)
 
-适用于 Minecraft 1.21.1、NeoForge 和 KubeJS 2101.7.2，已验证 build.381。安装 KubeJS 及其声明的依赖后，将以下代码放在 `kubejs/startup_scripts/` 下的 `.js` 文件中。材料和词条使用启动注册，修改脚本后重启客户端和服务器。联机双方应安装一致的启动脚本。
+适用于 Minecraft 1.21.1、NeoForge 和 KubeJS 2101.7.2，已验证 build.381。安装 KubeJS 及其声明的依赖后，将材料和词条注册以及 `TinkerEvents` 编辑事件放在 `kubejs/startup_scripts/` 下的 `.js` 文件中。联机双方应使用一致的启动脚本，修改后重启客户端和服务器。`/reload` 会重新加载配方和服务端脚本，保留启动时注册的定义。
 
 ## 注册材料
 
@@ -34,7 +34,7 @@ StartupEvents.registry('tconsnirvana:material', event => {
 | `fletching(accuracy, multiplier)` | 箭羽精度（0–1）、弹药倍率 |
 | `craftable(boolean)` | 允许部件加工台制作，默认关闭 |
 | `castable(boolean)` | 设置材料可浇铸标记，默认关闭 |
-| `castingFluid(id)` | 绑定已注册流体，启用部件熔炼和金属/黏土铸模浇铸，并将流体加入 `c:molten_<材料 ID 的路径部分>` |
+| `castingFluid(id)` | 启用浇铸，绑定已注册流体并将其加入 `c:molten_<材料 ID 的路径部分>`。根据符合条件的内置部件用量，生成熔炼、金属铸模和黏土铸模浇铸配方。 |
 | `item(id, value)` | 一个原料物品提供多少份材料 |
 | `itemTag(id, value)` | 一个物品标签中的原料提供多少份材料 |
 | `representativeItem(id)` | 指定宝典代表物品和名称回退物品 |
@@ -44,6 +44,8 @@ StartupEvents.registry('tconsnirvana:material', event => {
 | `headTrait/handleTrait/extraTrait/bowTrait(id, level)` | 指定部位绑定的便捷写法 |
 
 `partTrait` 的部位名称为 `Head`、`Handle`、`Extra`、`Bow`、`BowString`、`Shaft`、`Fletching`。显式部位词条列表会覆盖该部位的默认列表。
+
+自动生成的浇铸配方适用于材料支持的内置 `Head`、`Handle`、`Extra` 和 `Bow` 部件。通过 `AntiqueParts.registerExternal` 注册的附属部件即使复用这些属性，也由附属自行提供铸模、熔炼和浇铸配方。
 
 ## 创建词条
 
@@ -70,7 +72,7 @@ StartupEvents.registry('tconsnirvana:trait', event => {
 })
 ```
 
-默认最大等级为 1，优先级为 100，等级合并方式为 `max`。优先级高的词条先执行，同优先级按内部 ID 排序。
+默认最大等级为 1，优先级为 100，等级合并方式为 `max`。优先级高的词条先执行，同优先级按工具保存的安装顺序执行。未记录顺序的词条在同优先级组内按 ID 升序排在其后。
 
 | `stacking` | 合并方式 |
 | --- | --- |
@@ -171,8 +173,32 @@ assets/kubejs/lang/en_us.json
 
 材料名称依次使用当前语言的材料翻译、`displayName`、`representativeItem` 的物品名、第一个有效 `item` 的物品名、材料 ID。物品名保留为可翻译组件。标签原料需要通过 `representativeItem` 指定名称回退物品。词条名称使用翻译、默认名称、ID；描述使用翻译、默认描述，缺省为空。
 
-## 其它接口
+## 服务端脚本
 
-现有 `TinkerContent` Java API 可供旧脚本继续调用，Java 附属开发见 [TOOL_API.md](TOOL_API.md)。晾晒等原生配方可通过 `ServerEvents.recipes` 和数据包添加。当前材料的 `castingFluid` 会根据部件用量生成对应熔炼、金属铸模和黏土铸模浇铸规则。
+将以下示例放入 `kubejs/server_scripts/`。服务器启动和执行 `/reload` 时都会触发 `ServerEvents.recipes`。这条配方将一个回响碎片晾晒为两个紫水晶碎片，基础耗时为 37 刻。
 
-在 `server_scripts` 中可直接调用 `TinkerToolUpgrades.isSupported(stack)`、`getLevel(stack)`、`getAvailableSlots(stack)` 和 `tryUpgrade(stack)`。升级前由脚本检查自己的条件，并将修改应用到服务端持有的物品堆叠。`TinkerSmeltery.meltingOutput(stack)` 查询单件物品的流体产量，`TinkerSmeltery.castingOutput(basin, cast, fluid)` 可按铸模和流体量预览浇铸结果。
+```js
+ServerEvents.recipes(event => {
+    event.custom({
+        type: 'tconsnirvana:drying',
+        ingredient: { item: 'minecraft:echo_shard' },
+        result: { id: 'minecraft:amethyst_shard', count: 2 },
+        time: 37
+    }).id('kubejs:dry_echo_shard')
+})
+```
+
+`TinkerSmeltery` 和 `TinkerToolUpgrades` 仅在服务端脚本中提供。以下示例使用默认配方时会输出 `144 mB -> minecraft:iron_ingot`。预览不会消耗铸模和流体。`ServerEvents.loaded` 只在服务器启动时触发一次。
+
+```js
+ServerEvents.loaded(event => {
+    const fluid = TinkerSmeltery.meltingOutput(Item.of('minecraft:iron_ingot'))
+    const cast = Item.of('tconsnirvana:cast_ingot')
+    const output = TinkerSmeltery.castingOutput(false, cast, fluid)
+    console.info(fluid.getAmount() + ' mB -> ' + output.id)
+})
+```
+
+`TinkerToolUpgrades` 为 `TinkerTools` 及其子类提供 `isSupported(stack)`、`getLevel(stack)`、`getAvailableSlots(stack)` 和 `tryUpgrade(stack)`。脚本应先检查升级条件。每次成功调用 `tryUpgrade` 都会修改传入的物品堆叠，预览时请使用副本。
+
+旧脚本可通过 `Java.loadClass('com.gctn.tconstruct.api.TinkerContent')` 使用 [Java 附属接口](TOOL_API.md)。材料和词条仍应在启动脚本中注册。

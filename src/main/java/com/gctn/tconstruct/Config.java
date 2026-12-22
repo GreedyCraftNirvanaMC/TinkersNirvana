@@ -52,6 +52,12 @@ public class Config {
             .comment("Adjacent inventories to exclude by block ID, block entity type ID, or fully qualified class name.")
             .defineListAllowEmpty("general.craftingStationBlacklist", List.of(), () -> "minecraft:chest", value -> value instanceof String);
     public static final ModConfigSpec.BooleanValue DECONSTRUCT_TOOLS = BUILDER.define("tools.deconstructTools", true);
+    public static final ModConfigSpec.IntValue DECONSTRUCT_XP_REQUIREMENT = BUILDER
+            .comment("Minimum unspent TinkersToolUpgrade XP required to disassemble a tool.")
+            .defineInRange("tools.deconstructXPRequirement", 0, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.IntValue DECONSTRUCT_LEVEL_REQUIREMENT = BUILDER
+            .comment("Minimum TinkersToolUpgrade level required to disassemble a tool.")
+            .defineInRange("tools.deconstructLevelRequirement", 0, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue INITIAL_MODIFIER_SLOTS = BUILDER
             .comment("Base modifier slots for all tools, including existing tools. Material traits and upgrades add slots separately.")
             .defineInRange("tools.initialModifierSlots", 3, 0, Integer.MAX_VALUE);

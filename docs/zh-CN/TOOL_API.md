@@ -2,13 +2,13 @@
 
 [首页](../../README.zh-CN.md) · [KubeJS](KUBEJS.md) · [English](../en/TOOL_API.md)
 
-附属使用 Minecraft 1.21.1、NeoForge 和 JDK 21。将本模组 JAR 作为编译及开发运行依赖，例如在附属的 Gradle 工程中使用 `implementation files('libs/TinkersNirvana-1.21.1-1.0.5.jar')`。在附属的 `neoforge.mods.toml` 声明对模组 ID `tconsnirvana` 的必需依赖。Java 接口位于 `com.gctn.tconstruct.api`，可独立于 KubeJS 使用。
+附属使用 Minecraft 1.21.1、NeoForge 和 JDK 21。将本模组 JAR 作为编译及开发运行依赖。在附属的 `neoforge.mods.toml` 声明对模组 ID `tconsnirvana` 的必需依赖。Java 接口位于 `com.gctn.tconstruct.api`，可独立于 KubeJS 使用。
 
-开发工程的依赖示例。
+以下示例使用 TinkersNirvana 1.21.1-1.0.8。请根据附属实际支持的版本设置依赖范围。
 
 ```groovy
 dependencies {
-    implementation files('libs/TinkersNirvana-1.21.1-1.0.5.jar')
+    implementation files('libs/TinkersNirvana-1.21.1-1.0.8.jar')
 }
 ```
 
@@ -18,7 +18,7 @@ dependencies {
 [[dependencies.exampleaddon]]
 modId = "tconsnirvana"
 type = "required"
-versionRange = "[1.21.1-1.0.5,)"
+versionRange = "[1.21.1-1.0.8,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -104,13 +104,12 @@ new MaterialDefinition(wood)
 
 ```java
 import com.gctn.tconstruct.api.ToolUpgradeApi;
-import com.gctn.tconstruct.tools.TinkerTools;
 
 // 在逻辑服务端线程执行，先检查附属自己的升级条件。
 if (ToolUpgradeApi.tryUpgrade(toolStack)) {
     // 成功后再扣除附属的升级成本。
     int level = ToolUpgradeApi.getLevel(toolStack);
-    int freeSlots = ((TinkerTools) toolStack.getItem()).getAvailableModifierSlots(toolStack);
+    int freeSlots = ToolUpgradeApi.getAvailableSlots(toolStack);
 }
 ```
 

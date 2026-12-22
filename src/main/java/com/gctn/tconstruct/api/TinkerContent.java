@@ -5,16 +5,21 @@
  */
 package com.gctn.tconstruct.api;
 
-import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes;
+import com.gctn.tconstruct.init.TinkerDataComponents;
 import com.gctn.tconstruct.library.TinkerMaterials;
 import com.gctn.tconstruct.library.materials.Material;
 import com.gctn.tconstruct.library.materials.MaterialInputs;
 import com.gctn.tconstruct.library.stats.*;
+import com.gctn.tconstruct.library.toolparts.AntiqueParts;
+import com.gctn.tconstruct.library.utils.Tags;
+import com.gctn.tconstruct.smeltery.SmelteryModule;
+import com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes;
 import com.gctn.tconstruct.tools.ToolBuilder;
 import com.gctn.tconstruct.tools.ToolModifiers;
 import com.gctn.tconstruct.tools.traits.AbstractTraits;
 import com.gctn.tconstruct.tools.traits.TinkerTraits;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.material.Fluid;
 
 /** Java 与脚本共用的公开入口；启动期间调用，无需依赖 KubeJS。 */
 public final class TinkerContent {
@@ -124,21 +129,27 @@ public final class TinkerContent {
             if (!material.isCastable() || INSTALLED_CASTING.contains(material)) { continue; }
             var fluid = net.minecraft.core.registries.BuiltInRegistries.FLUID.get(entry.getValue());
             if (fluid == net.minecraft.world.level.material.Fluids.EMPTY) { throw new IllegalArgumentException("Unknown casting fluid: " + entry.getValue()); }
-            for (var part : com.gctn.tconstruct.library.toolparts.AntiqueParts.entries().values()) {
-                if (!java.util.Set.of("Head", "Handle", "Extra", "Bow").contains(part.stat()) || !material.hasStats(part.stat())) { continue; }
-                var output = part.create(material);
-                if (output.isEmpty()) { continue; }
-                int amount = Math.round(part.cost() * 144);
-                com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.MELTING.add(com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.melting(
-                        stack -> stack.is(output.getItem()) && com.gctn.tconstruct.init.TinkerDataComponents.getMaterialTag(stack)
-                                .getString(com.gctn.tconstruct.library.utils.Tags.PART_MATERIAL).equals(material.identifier), fluid, amount));
-                com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.CASTING.add(com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.casting(false,
-                        stack -> stack.is(com.gctn.tconstruct.smeltery.SmelteryModule.item("cast_" + part.id())), fluid, amount, output, false, false));
-                com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.CASTING.add(com.gctn.tconstruct.smeltery.recipe.SmelteryRecipes.casting(false,
-                        stack -> stack.is(com.gctn.tconstruct.smeltery.SmelteryModule.item("clay_cast_" + part.id())),
-                        fluid, amount, output, true, false).requiring(SmelteryRecipes.CastingOption.CLAY_CASTS));
-            }
+            installPartCastingRecipes(material, fluid);
             INSTALLED_CASTING.add(material);
+        }
+    }
+
+    static void installPartCastingRecipes(Material material, Fluid fluid) {
+        for (var part : AntiqueParts.entries().values()) {
+            // 附属部件可以复用内置属性，但本模组没有为它们注册铸模，熔炼和浇铸由附属自行提供。
+            if (part.external()) { continue; }
+            if (!java.util.Set.of("Head", "Handle", "Extra", "Bow").contains(part.stat()) || !material.hasStats(part.stat())) { continue; }
+            var output = part.create(material);
+            if (output.isEmpty()) { continue; }
+            int amount = Math.round(part.cost() * SmelteryRecipes.INGOT);
+            SmelteryRecipes.MELTING.add(SmelteryRecipes.melting(
+                    stack -> stack.is(output.getItem()) && TinkerDataComponents.getMaterialTag(stack)
+                            .getString(Tags.PART_MATERIAL).equals(material.identifier), fluid, amount));
+            SmelteryRecipes.CASTING.add(SmelteryRecipes.casting(false,
+                    stack -> stack.is(SmelteryModule.item("cast_" + part.id())), fluid, amount, output, false, false));
+            SmelteryRecipes.CASTING.add(SmelteryRecipes.casting(false,
+                    stack -> stack.is(SmelteryModule.item("clay_cast_" + part.id())),
+                    fluid, amount, output, true, false).requiring(SmelteryRecipes.CastingOption.CLAY_CASTS));
         }
     }
 }

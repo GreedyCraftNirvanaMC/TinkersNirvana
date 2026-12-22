@@ -24,6 +24,7 @@ import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.builder.IClickableIngredientFactory;
 import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
@@ -141,15 +142,19 @@ public final class TinkerJeiPlugin implements IModPlugin {
         protectSidePanels(registration, SmelteryScreen.class, SmelteryScreen::occupiedAreas);
         var ingredients = registration.getJeiHelpers().getIngredientManager();
         registration.addGuiContainerHandler(SmelteryScreen.class, new IGuiContainerHandler<SmelteryScreen>() {
-            @Override public Optional<IClickableIngredient<?>> getClickableIngredientUnderMouse(SmelteryScreen screen, double x, double y) {
+            @Override public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                    IClickableIngredientFactory factory, SmelteryScreen screen, double x, double y) {
                 return screen.fluidLayerAt(x, y)
-                        .flatMap(layer -> ingredients.createClickableIngredient(layer.fluid(), layer.area(), false));
+                        .flatMap(layer -> ingredients.createTypedIngredient(layer.fluid(), false)
+                                .flatMap(fluid -> factory.createBuilder(fluid).buildWithArea(layer.area())));
             }
         });
         registration.addGuiContainerHandler(TinkerTankScreen.class, new IGuiContainerHandler<TinkerTankScreen>() {
-            @Override public Optional<IClickableIngredient<?>> getClickableIngredientUnderMouse(TinkerTankScreen screen, double x, double y) {
+            @Override public Optional<? extends IClickableIngredient<?>> getClickableIngredientUnderMouse(
+                    IClickableIngredientFactory factory, TinkerTankScreen screen, double x, double y) {
                 return screen.fluidLayerAt(x, y)
-                        .flatMap(layer -> ingredients.createClickableIngredient(layer.fluid(), layer.area(), false));
+                        .flatMap(layer -> ingredients.createTypedIngredient(layer.fluid(), false)
+                                .flatMap(fluid -> factory.createBuilder(fluid).buildWithArea(layer.area())));
             }
         });
     }

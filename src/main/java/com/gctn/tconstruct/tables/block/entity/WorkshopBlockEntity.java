@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-3.0-only; adapted from Antique's persistent tool tables and chests. */
 package com.gctn.tconstruct.tables.block.entity;
 
+import com.gctn.tconstruct.TinkersNirvana;
 import com.gctn.tconstruct.init.TinkerDataComponents;
 import com.gctn.tconstruct.library.toolparts.AntiqueParts;
 import com.gctn.tconstruct.tables.WorkshopModule;
@@ -46,14 +47,29 @@ public class WorkshopBlockEntity extends net.minecraft.world.level.block.entity.
     @Override public NonNullList<ItemStack> getItems() { return items; }
     @Override protected void setItems(NonNullList<ItemStack> items) { this.items = items; }
     public IItemHandler itemHandler() { return handler; }
-    public static boolean isCast(ItemStack stack) {
-        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id.getNamespace().equals("tconsnirvana") && (id.getPath().startsWith("cast_") || id.getPath().startsWith("clay_cast_"));
+    private enum CastType {
+        NONE, GENERAL, METAL_PART, CLAY_PART;
+
+        boolean isPart() { return this == METAL_PART || this == CLAY_PART; }
     }
-    private static String partCastFamily(ItemStack stack) {
-        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-        String prefix = path.startsWith("clay_cast_") ? "clay_cast_" : "cast_";
-        return AntiqueParts.get(path.substring(prefix.length())) == null ? "" : prefix;
+
+    public static boolean isCast(ItemStack stack) { return castType(stack) != CastType.NONE; }
+
+    private static CastType castType(ItemStack stack) {
+        if (stack.isEmpty()) { return CastType.NONE; }
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String path = id.getPath();
+        boolean clay = path.startsWith("clay_cast_");
+        if (!clay && !path.startsWith("cast_")) { return CastType.NONE; }
+        String part = path.substring(clay ? "clay_cast_".length() : "cast_".length());
+        // 本体还提供锭、板等通用铸模。附属必须有同命名空间的已注册部件，避免误收其他模组的同名前缀物品。
+        if (id.getNamespace().equals(TinkersNirvana.MODID)) {
+            if (AntiqueParts.get(part) == null) { return CastType.GENERAL; }
+        } else {
+            var definition = AntiqueParts.get(id.getNamespace() + ":" + part);
+            if (definition == null || !definition.external()) { return CastType.NONE; }
+        }
+        return clay ? CastType.CLAY_PART : CastType.METAL_PART;
     }
     @Override public int getMaxStackSize() { return kind() == Kind.PATTERN_CHEST ? 1 : 64; }
     @Override public boolean canPlaceItem(int slot, ItemStack stack) {
@@ -68,17 +84,17 @@ public class WorkshopBlockEntity extends net.minecraft.world.level.block.entity.
                 if (i != slot && ItemStack.isSameItemSameComponents(container.getItem(i), stack)) { return false; }
             }
         } else if (kind == Kind.PATTERN_CHEST) {
-            boolean cast = isCast(stack);
+            CastType type = castType(stack);
+            boolean cast = type != CastType.NONE;
             if (!cast && !(stack.getItem() instanceof PatternItem)) { return false; }
-            String family = cast ? partCastFamily(stack) : "";
             for (int i = 0; i < container.getContainerSize(); i++) {
                 var existing = container.getItem(i);
                 if (i == slot || existing.isEmpty()) { continue; }
-                if (isCast(existing) != cast) { return false; }
-                if (!family.isEmpty()) {
-                    String otherFamily = partCastFamily(existing);
+                CastType other = castType(existing);
+                if ((other != CastType.NONE) != cast) { return false; }
+                if (type.isPart()) {
                     // 怀古的部件铸模只能使用同一种铸模材料，锭等无部件的铸模不受此限制。
-                    if (!otherFamily.isEmpty() && !family.equals(otherFamily)) { return false; }
+                    if (other.isPart() && type != other) { return false; }
                     if (stack.is(existing.getItem())) { return false; }
                 } else if (cast) {
                     if (ItemStack.isSameItemSameComponents(existing, stack)) { return false; }

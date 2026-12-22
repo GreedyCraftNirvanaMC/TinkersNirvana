@@ -20,10 +20,17 @@ TinkersNirvana 将《匠魂怀古》移植到 Minecraft 1.21.1。你可以用不
 
 构建时会编译 `src/gametest/` 下的回归测试。执行 `./gradlew runGameTestServer` 或 `.\gradlew.bat runGameTestServer` 即可在独立目录 `run/gameTestServer/` 中运行测试。发布的 JAR 不包含测试类和测试结构模板。
 
+要验证附属联动，先用本体 JAR 构建两个附属，再同时传入它们的运行 JAR。测试服会在独立的 `run/interopGameTest/` 目录中加载 `src/interopTest/kubejs/` 的测试脚本。开发环境还可以使用 `-PintegrationRuntime` 同时加载 KubeJS、JEI 和 Jade。
+
+```sh
+./gradlew runGameTestServer -PintegrationRuntime -PtinkersArmoryNirvanaJar=/path/to/armory.jar -PtinkersToolUpgradeJar=/path/to/upgrade.jar
+```
+
 ## 可选联动
 
-- **JEI** 可查询本模组的加工配方，并把合成配方填入合成站。若服务器修改了通用配置，请在客户端使用相同的值，以获得准确的配方预览。
+- **JEI 19.25.0.322 或更高版本** 可查询加工配方，并把合成配方填入合成站。最低版本与 KubeJS 2101.7.2-build.381 一致。若服务器修改了通用配置，请在客户端使用相同的值，以获得准确的配方预览。
 - **Jade** 可显示设备状态和加工进度。服务端与客户端都安装 Jade 后即可同步这些数据。按 Jade 的详情键可查看分层储液。
+- **TinkersToolUpgrade** 可配合 `tconsnirvana-common.toml` 中的 `tools.deconstructXPRequirement` 和 `tools.deconstructLevelRequirement` 限制工具拆解。两项分别检查剩余经验和等级，默认均为 0。查看预览不会消耗经验。
 
 ## 开发/魔改
 

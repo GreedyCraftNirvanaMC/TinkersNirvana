@@ -336,7 +336,7 @@ public final class SmelteryRecipes {
         String materialId = TinkerDataComponents.getMaterialTag(stack).getString(PART_MATERIAL);
         if (!materialId.isEmpty() && TinkerMaterials.getMaterial(materialId) == TinkerMaterials.stone) {
             var part = AntiqueParts.get(stack);
-            if (part != null && !part.external() && !part.id().equals("shard") && part.acceptsMaterial(TinkerMaterials.stone)) {
+            if (part != null && !part.id().equals("shard") && part.acceptsMaterial(TinkerMaterials.stone)) {
                 Fluid stone = SmelteryFluids.get("stone");
                 int cost = Math.round(part.cost() * INGOT);
                 // 怀古按每份材料回收半锭焦黑石，热量则按原部件用料和矿石倍率计算。

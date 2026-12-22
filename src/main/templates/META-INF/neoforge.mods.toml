@@ -98,7 +98,7 @@ config="${mod_id}.mixins.json"
 [[dependencies.${mod_id}]]
     modId="jei"
     type="optional"
-    versionRange="[19.18.1,)"
+    versionRange="[${jei_version},)"
     ordering="AFTER"
     side="CLIENT"
 
