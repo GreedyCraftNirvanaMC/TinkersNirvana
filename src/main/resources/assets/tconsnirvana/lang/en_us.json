@@ -809,7 +809,7 @@
   "tooltip.tconsnirvana.bow_stats": "Draw speed: %s; range: %s; bonus damage: %s",
   "tooltip.tconsnirvana.shaft_stats": "Ammo multiplier: %s; bonus ammo: %s",
   "tooltip.tconsnirvana.fletching_stats": "Accuracy: %s; ammo multiplier: %s",
-  "message.tconsnirvana.moss_levels": "At least 5 experience levels are required.",
+  "message.tconsnirvana.moss_levels": "At least %s experience levels are required.",
   "block.tconsnirvana.toolforge": "Tool Forge",
   "item.tconsnirvana.toolforge": "Tool Forge",
   "death.attack.tconsnirvana.prickly": "%s bled out",

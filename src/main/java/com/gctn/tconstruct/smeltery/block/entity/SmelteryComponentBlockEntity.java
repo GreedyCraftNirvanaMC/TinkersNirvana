@@ -300,9 +300,14 @@ public class SmelteryComponentBlockEntity extends BlockEntity {
             return;
         }
         if (recipe == null) {
-            recipe = SmelteryRecipes.findCasting(kind() == SmelteryBlock.Kind.BASIN, inventory.getStackInSlot(0), tank.getFluid().getFluid());
+            var candidate = SmelteryRecipes.findCasting(kind() == SmelteryBlock.Kind.BASIN, inventory.getStackInSlot(0), tank.getFluid().getFluid());
+            if (candidate == null) {
+                return;
+            }
+            setCastingRecipe(candidate);
         }
-        if (recipe == null || tank.getFluidAmount() < recipe.amount()) {
+        // 旧配方的用量可能更大。保留多余液体供排出，避免完成一次浇铸就清空整罐。
+        if (tank.getFluidAmount() != recipe.amount()) {
             return;
         }
         if (++timer >= recipe.time()) {
@@ -331,6 +336,16 @@ public class SmelteryComponentBlockEntity extends BlockEntity {
             changed();
         }
         setChanged();
+    }
+
+    private void setCastingRecipe(SmelteryRecipes.Casting candidate) {
+        recipe = candidate;
+        if (tank.getCapacity() != candidate.amount()) {
+            // 读档后沿用新配方的容量；旧批次的冷却时间只对相同用量有效。
+            timer = 0;
+            tank.setCapacity(candidate.amount());
+            changed();
+        }
     }
 
     private void channelTick() {
@@ -552,9 +567,8 @@ public class SmelteryComponentBlockEntity extends BlockEntity {
             }
             int accepted = Math.max(0, Math.min(stack.getAmount(), candidate.amount() - tank.getFluidAmount()));
             if (action.execute() && accepted > 0) {
-                recipe = candidate;
-                tank.setCapacity(candidate.amount());
-                tank.fill(stack.copyWithAmount(accepted), action);
+                setCastingRecipe(candidate);
+                return tank.fill(stack.copyWithAmount(accepted), action);
             }
             return accepted;
         }

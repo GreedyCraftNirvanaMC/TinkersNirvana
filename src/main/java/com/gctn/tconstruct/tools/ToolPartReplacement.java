@@ -89,10 +89,8 @@ public final class ToolPartReplacement {
             materialData.remove("FortifiedTier"); materialData.remove("FortifiedMaterial"); result.set(TinkerDataComponents.TINKER_MATERIAL.get(), CustomData.of(materialData));
         }
         if (!ToolModifiers.isCompatible(result)) { return null; }
-        result.setDamageValue(0);
         ToolBuilder.rebuild(result, definition);
         if (source.getDamageValue() >= result.getMaxDamage()) { return null; }
-        result.setDamageValue(source.getDamageValue());
         result.set(DataComponents.ITEM_NAME, newBase.get(DataComponents.ITEM_NAME));
         return new ToolModifiers.Plan(result, counts);
     }

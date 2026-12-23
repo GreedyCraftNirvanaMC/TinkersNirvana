@@ -127,6 +127,9 @@ public class ToolStationMenu extends AbstractContainerMenu {
         if (quickMovedSlot == null || !quickMovedSlot.hasItem() || !quickMovedSlot.mayPickup(player)) {
             return ItemStack.EMPTY;
         }
+        if (quickMovedSlotIndex >= HOTBAR_END) {
+            return nearby.quickMoveToPlayer(quickMovedSlotIndex - HOTBAR_END);
+        }
 
         ItemStack rawStack = quickMovedSlot.getItem();
         ItemStack quickMovedStack = rawStack.copy();
@@ -335,7 +338,10 @@ public class ToolStationMenu extends AbstractContainerMenu {
 
     @Override
     public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        return slot != this.slots.get(RESULT_MENU_SLOT) && super.canTakeItemForPickAll(stack, slot);
+        // 双击归拢背包物品不能顺带确认拆解，玩家必须明确取走一个部件。
+        return slot != this.slots.get(RESULT_MENU_SLOT)
+                && !(slot.container == toolStation && data.get(DATA_DISASSEMBLY_STATE) == DISASSEMBLY_PREVIEW)
+                && super.canTakeItemForPickAll(stack, slot);
     }
 
     private void addToolStationSlots(Container container) {
@@ -374,14 +380,23 @@ public class ToolStationMenu extends AbstractContainerMenu {
     }
 
     private boolean movePlayerStack(int quickMovedSlotIndex, ItemStack stack) {
-        if (this.isMode(Mode.DISASSEMBLE)
+        if (this.isMode(Mode.DISASSEMBLE) && this.canPlaceResultSlot(stack)
                 && this.moveItemStackTo(stack, RESULT_MENU_SLOT, RESULT_MENU_SLOT + 1, false)) {
             return true;
         }
-        if (this.moveItemStackTo(stack, INPUT_MENU_SLOT_START, TOOL_STATION_SLOT_COUNT, false)) {
-            return true;
+        // 原版 moveItemStackTo 合并已有堆叠时不检查 mayPlace。拆解预览和已停用的
+        // 输入槽都可能显示同类部件，必须在合并和放入空槽两个阶段都检查限制。
+        int originalCount = stack.getCount();
+        for (int pass = 0; pass < 2; pass++) {
+            for (int index = INPUT_MENU_SLOT_START; index < TOOL_STATION_SLOT_COUNT; index++) {
+                Slot slot = slots.get(index);
+                if (slot.hasItem() == (pass == 0)) {
+                    slot.safeInsert(stack);
+                    if (stack.isEmpty()) { return true; }
+                }
+            }
         }
-        if (this.moveItemStackTo(stack, HOTBAR_END, slots.size(), false)) { return true; }
+        if (stack.getCount() != originalCount || nearby != null && nearby.quickMoveFromPlayer(stack)) { return true; }
         return quickMovedSlotIndex < PLAYER_INVENTORY_END
                 ? this.moveItemStackTo(stack, HOTBAR_START, HOTBAR_END, false)
                 : this.moveItemStackTo(stack, PLAYER_INVENTORY_START, PLAYER_INVENTORY_END, false);

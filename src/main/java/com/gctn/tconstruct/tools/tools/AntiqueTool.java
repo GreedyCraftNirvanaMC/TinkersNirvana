@@ -203,10 +203,12 @@ public class AntiqueTool extends TinkerTools {
     @Override
     public void postHurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
         if (!isAmmo() && !attacker.level().isClientSide && !isBroken(stack)) {
+            // 记录本次命中在护甲减伤前的伤害，避免附伤或横扫回调改变计费依据。
+            int cost = definition.meleeDurabilityCost(target.lastHurt);
             if (!(attacker instanceof Player)) { AntiqueTraits.shockingHit(stack, attacker, target); }
             ToolTraits.forEach(stack, (trait, traitLevel) -> trait.afterHit(stack, traitLevel, target, attacker));
             ToolCombat.afterHit(this, stack, target, attacker);
-            damageTool(stack, definition.effectiveBlocks().isEmpty() ? 1 : 2, attacker, EquipmentSlot.MAINHAND);
+            damageTool(stack, cost, attacker, EquipmentSlot.MAINHAND);
         }
     }
     @Override

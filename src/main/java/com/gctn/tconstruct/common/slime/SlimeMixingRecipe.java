@@ -18,55 +18,72 @@ import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.Level;
 
-/** 同色配方优先，九个任意颜色的史莱姆球则使用原版可配置的混合结果。 */
+import java.util.Arrays;
+import java.util.List;
+
+/** 同色配方优先，混色的四球和九球配方分别对应凝固黏液和完整史莱姆块。 */
 public final class SlimeMixingRecipe extends CustomRecipe {
     public static final TagKey<Item> SLIMEBALLS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "slime_balls"));
+    private static final List<TagKey<Item>> COLORS = Arrays.stream(SlimeModule.COLORS).map(SlimeModule::ballTag).toList();
+    private final boolean congealed;
+    private final int width;
 
     public SlimeMixingRecipe(CraftingBookCategory category) {
+        this(category, false);
+    }
+
+    SlimeMixingRecipe(CraftingBookCategory category, boolean congealed) {
         super(category);
+        this.congealed = congealed;
+        this.width = congealed ? 2 : 3;
     }
 
     @Override
     public boolean matches(CraftingInput input, Level level) {
-        if (input.width() != 3 || input.height() != 3) {
+        if (input.width() != width || input.height() != width) {
             return false;
         }
-        for (int slot = 0; slot < 9; slot++) {
-            if (!input.getItem(slot).is(SLIMEBALLS)) {
+        for (ItemStack stack : input.items()) {
+            if (!stack.is(SLIMEBALLS)) {
                 return false;
             }
         }
-        for (String color : new String[]{"blue", "purple", "blood", "magma", Config.MATCH_VANILLA_SLIME_BLOCK.get() ? "green" : "pink"}) {
-            // 使用颜色标签判断同色，不依赖第三方史莱姆球的物品身份。
-            var tag = SlimeModule.ballTag(color);
-            boolean uniform = true;
-            for (int slot = 0; slot < 9; slot++) {
-                uniform &= input.getItem(slot).is(tag);
-            }
-            if (uniform) {
+        // 各色均有独立的压缩配方。配置只改变混色产物，避免纯绿色被两个配方同时匹配。
+        for (var tag : COLORS) {
+            if (uniform(input, tag)) {
                 return false;
             }
         }
         return true;
     }
 
+    private static boolean uniform(CraftingInput input, TagKey<Item> tag) {
+        for (ItemStack stack : input.items()) {
+            if (!stack.is(tag)) { return false; }
+        }
+        return true;
+    }
+
     @Override
     public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
-        return getResultItem(registries).copy();
+        return getResultItem(registries);
     }
 
     @Override
     public ItemStack getResultItem(HolderLookup.Provider registries) {
+        if (congealed) {
+            return new ItemStack(SlimeModule.CONGEALED.get("pink").get());
+        }
         return new ItemStack(Config.MATCH_VANILLA_SLIME_BLOCK.get() ? SlimeModule.FULL_BLOCKS.get("pink").get().asItem() : Items.SLIME_BLOCK);
     }
 
     @Override
     public boolean canCraftInDimensions(int width, int height) {
-        return width >= 3 && height >= 3;
+        return width >= this.width && height >= this.width;
     }
 
     @Override
     public RecipeSerializer<?> getSerializer() {
-        return SlimeModule.MIXING.get();
+        return congealed ? SlimeModule.CONGEALED_MIXING.get() : SlimeModule.MIXING.get();
     }
 }

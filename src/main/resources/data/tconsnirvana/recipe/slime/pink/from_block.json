@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "A"
+  ],
+  "key": {
+    "A": {
+      "item": "tconsnirvana:slime_pink"
+    }
+  },
+  "result": {
+    "id": "tconsnirvana:slimeball_pink",
+    "count": 9
+  }
+}

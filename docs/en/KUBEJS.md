@@ -2,7 +2,7 @@
 
 [README](../../README.md) · [Java addons](TOOL_API.md) · [简体中文](../zh-CN/KUBEJS.md)
 
-For Minecraft 1.21.1, NeoForge and KubeJS 2101.7.2, verified with build.381. Install KubeJS and its declared dependencies, then place scripts in `kubejs/startup_scripts/`. Material and trait definitions are startup content. Restart the client and server after editing them and use matching startup scripts on both sides.
+For Minecraft 1.21.1, NeoForge and KubeJS 2101.7.2, verified with build.381. Install KubeJS and its declared dependencies. Place material and trait registrations and `TinkerEvents` edits in `kubejs/startup_scripts/`. Use matching startup scripts on both sides and restart the client and server after editing them. The `/reload` command reloads recipes and server scripts, leaving startup definitions in place.
 
 When upgrading from 1.0.4, use `tconsnirvana:material` and `tconsnirvana:trait` in `StartupEvents.registry`. Keep calling `TinkerEvents` for edits. Update mod item, tag, recipe and component IDs in scripts. Keep IDs that belong to your own addon or to KubeJS.
 
@@ -34,7 +34,7 @@ Cross-references are resolved after registration. Materials may reference traits
 | `fletching(accuracy, multiplier)` | Accuracy (0–1), ammo multiplier |
 | `craftable(boolean)` | Enable part-builder crafting; default false |
 | `castable(boolean)` | Set the casting flag; default false |
-| `castingFluid(id)` | Bind a registered fluid, install part melting and metal/clay cast recipes, and add the fluid to `c:molten_<material path>` |
+| `castingFluid(id)` | Enable casting, bind a registered fluid and add it to `c:molten_<material path>`. Eligible built-in parts gain melting and metal/clay casting recipes based on their material costs. |
 | `item(id, value)` | Material units supplied by one input item |
 | `itemTag(id, value)` | Material units supplied by one item matching the tag |
 | `representativeItem(id)` | Book icon and name fallback |
@@ -44,6 +44,8 @@ Cross-references are resolved after registration. Materials may reference traits
 | `headTrait/handleTrait/extraTrait/bowTrait(id, level)` | Part-specific shortcuts |
 
 Stat names are `Head`, `Handle`, `Extra`, `Bow`, `BowString`, `Shaft` and `Fletching`. An explicit part trait list overrides the default list for that part.
+
+Automatic casting covers compatible built-in `Head`, `Handle`, `Extra` and `Bow` parts. Addons supply their own casts, melting and casting recipes for parts registered through `AntiqueParts.registerExternal`, even when they reuse one of these stats.
 
 ## Create traits
 
@@ -70,7 +72,7 @@ StartupEvents.registry('tconsnirvana:trait', event => {
 })
 ```
 
-Defaults are maximum level 1, priority 100 and `max` stacking. Higher priority executes first, with internal ID breaking ties.
+Defaults are maximum level 1, priority 100 and `max` stacking. Higher priority executes first. Ties follow the installation order saved on the tool. Within a priority group, traits missing from the saved order follow in ascending ID order.
 
 | Stacking mode | Behavior |
 | --- | --- |
@@ -164,8 +166,32 @@ Colons and slashes in custom IDs become dots in default translation keys. Materi
 
 Material names resolve in this order: current-language material translation, explicit display name, representative item name, first valid `item` name, material ID. Item names remain translatable components. Set a representative item for tag-only inputs. Trait names use translation, default name, then ID. Descriptions use translation, default description, then an empty component.
 
-## Other APIs
+## Server scripts
 
-Existing `TinkerContent` calls remain available for older scripts. See the [Java addon API](TOOL_API.md). Native recipes such as drying can be added through `ServerEvents.recipes` and data packs. Material `castingFluid` derives melting and metal/clay casting rules from registered part costs.
+Place the examples below in `kubejs/server_scripts/`. The server runs `ServerEvents.recipes` on startup and on `/reload`. This recipe dries one echo shard into two amethyst shards with a base duration of 37 ticks.
 
-In `server_scripts`, `TinkerToolUpgrades` exposes `isSupported(stack)`, `getLevel(stack)`, `getAvailableSlots(stack)` and `tryUpgrade(stack)`. Apply upgrades on the authoritative stack only after checking your own requirements. `TinkerSmeltery.meltingOutput(stack)` previews the fluid from one item. Pass a cast and available fluid to `TinkerSmeltery.castingOutput(basin, cast, fluid)` to preview casting. See the [Java addon API](TOOL_API.md) for input and result details.
+```js
+ServerEvents.recipes(event => {
+    event.custom({
+        type: 'tconsnirvana:drying',
+        ingredient: { item: 'minecraft:echo_shard' },
+        result: { id: 'minecraft:amethyst_shard', count: 2 },
+        time: 37
+    }).id('kubejs:dry_echo_shard')
+})
+```
+
+`TinkerSmeltery` and `TinkerToolUpgrades` are server-script bindings. This preview logs `144 mB -> minecraft:iron_ingot` with the default recipes. It leaves the cast and fluid untouched. `ServerEvents.loaded` runs once when the server starts.
+
+```js
+ServerEvents.loaded(event => {
+    const fluid = TinkerSmeltery.meltingOutput(Item.of('minecraft:iron_ingot'))
+    const cast = Item.of('tconsnirvana:cast_ingot')
+    const output = TinkerSmeltery.castingOutput(false, cast, fluid)
+    console.info(fluid.getAmount() + ' mB -> ' + output.id)
+})
+```
+
+`TinkerToolUpgrades` exposes `isSupported(stack)`, `getLevel(stack)`, `getAvailableSlots(stack)` and `tryUpgrade(stack)` for `TinkerTools` and its subclasses. Check your upgrade conditions first. Each successful call to `tryUpgrade` changes the supplied stack, so use a copy for previews.
+
+Older scripts can access the [Java addon API](TOOL_API.md) with `Java.loadClass('com.gctn.tconstruct.api.TinkerContent')`. Keep material and trait registration in startup scripts.

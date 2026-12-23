@@ -34,12 +34,14 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
 /** 强化的注册、纯预览及消耗共用同一计划，扩展不依赖 KubeJS 或其他可选模组。 */
 public final class ToolModifiers {
     private static final Map<String, Definition> MODIFIERS = new LinkedHashMap<>();
+    private static final Set<String> SLOT_FREE = Set.of("creative", "endearment", "incognito", "soulbound");
     private record IngredientValue(String modifier, Predicate<ItemStack> ingredient, int value) {}
     private static final java.util.List<IngredientValue> INGREDIENTS = new java.util.ArrayList<>();
     static {
@@ -131,14 +133,25 @@ public final class ToolModifiers {
     public static CompoundTag data(ItemStack tool) { return TinkerDataComponents.getMaterialTag(tool).getCompound("Modifiers"); }
     public static int units(ItemStack tool, String id) { return Math.max(0, data(tool).getInt(id)); }
     public static int level(ItemStack tool, String id) {
+        return level(id, units(tool, id));
+    }
+    private static int level(String id, int units) {
         Definition definition = MODIFIERS.get(id);
-        int units = units(tool, id);
         if (id.equals("luck")) { return units >= 360 ? 3 : units >= 180 ? 2 : units >= 60 ? 1 : 0; }
-        return definition == null || units == 0 ? 0 : Math.min(definition.maxLevel(), (units - 1) / definition.unitsPerLevel() + 1);
+        return definition == null || units <= 0 ? 0 : Math.min(definition.maxLevel(), (units - 1) / definition.unitsPerLevel() + 1);
     }
     public static int usedSlots(ItemStack tool) {
-        return (int) Math.min(Integer.MAX_VALUE, MODIFIERS.keySet().stream().filter(id -> !java.util.Set.of("creative", "endearment", "incognito", "soulbound").contains(id))
-                .mapToLong(id -> id.equals("luck") || id.equals("blasting") ? (units(tool, id) > 0 ? 1 : 0) : level(tool, id)).sum());
+        return usedSlots(data(tool));
+    }
+    private static int usedSlots(CompoundTag modifiers) {
+        // 组装台预览会反复询问剩余槽位。只读取已安装的强化，避免按注册表大小重复复制整份材料数据。
+        long slots = 0;
+        for (String id : modifiers.getAllKeys()) {
+            int units = modifiers.getInt(id);
+            if (units <= 0 || SLOT_FREE.contains(id)) { continue; }
+            slots += id.equals("luck") || id.equals("blasting") ? 1 : level(id, units);
+        }
+        return (int) Math.min(Integer.MAX_VALUE, slots);
     }
 
     public static Plan plan(Container container) {
@@ -182,10 +195,10 @@ public final class ToolModifiers {
                         && !item.definition().hasWeaponCategory()) { return null; }
                 int capacity = match.id().equals("luck") ? 360 : match.maxLevel() * match.unitsPerLevel();
                 var staged = source.copyWithCount(1); var stagedData = material.copy(); stagedData.put("Modifiers", modifiers.copy()); staged.set(TinkerDataComponents.TINKER_MATERIAL.get(), CustomData.of(stagedData));
-                int free = item.getTotalModifierSlots(staged) - usedSlots(staged);
-                if (!java.util.Set.of("creative", "endearment", "incognito", "soulbound").contains(match.id())) {
+                int free = item.getTotalModifierSlots(staged) - usedSlots(modifiers);
+                if (!SLOT_FREE.contains(match.id())) {
                     if (match.id().equals("luck") || match.id().equals("blasting")) { if (current == 0 && free <= 0) { return null; } }
-                    else { capacity = (int) Math.min(capacity, Math.max(0L, (long) level(staged, match.id()) + free) * match.unitsPerLevel()); }
+                    else { capacity = (int) Math.min(capacity, Math.max(0L, (long) level(match.id(), current) + free) * match.unitsPerLevel()); }
                 }
                 int value = ingredientValue(match, input);
                 if (match.id().equals("blasting") || match.id().equals("fins")) {
@@ -303,8 +316,11 @@ public final class ToolModifiers {
     }
 
     static void modifyStats(ItemStack tool, ToolStats stats, float originalAttack) {
+        var material = TinkerDataComponents.getMaterialTag(tool);
+        var modifiers = material.getCompound("Modifiers");
+        // 属性回调需要保持注册顺序，所有强化共用同一次读取的材料快照。
         for (Definition definition : MODIFIERS.values()) {
-            int units = Math.min(units(tool, definition.id()), definition.maxLevel() * definition.unitsPerLevel());
+            int units = Math.clamp(modifiers.getInt(definition.id()), 0, definition.maxLevel() * definition.unitsPerLevel());
             if (units == 0) { continue; }
             if (definition.id().equals("haste") && tool.getItem() instanceof AntiqueTool item) {
                 if (item.definition().hasHarvestCategory()) { definition.modifyStats().accept(stats, units); }
@@ -317,7 +333,6 @@ public final class ToolModifiers {
                 definition.modifyStats().accept(stats, units);
             }
         }
-        var material = TinkerDataComponents.getMaterialTag(tool);
         if (material.contains("FortifiedTier")) { stats.harvestLevel = material.getInt("FortifiedTier"); }
     }
 
@@ -351,7 +366,7 @@ public final class ToolModifiers {
         if (modifiers.getInt("blasting") > 0 && (!item.definition().hasHarvestCategory() || modifiers.getInt("luck") > 0
                 || modifiers.getInt("silktouch") > 0 || autosmeltModifier || materialAutosmelt)) { return false; }
         if (modifiers.getInt("fins") > 0 && !item.isAmmo()) { return false; }
-        return item.getTotalModifierSlots(tool) >= usedSlots(tool);
+        return item.getTotalModifierSlots(tool) >= usedSlots(modifiers);
     }
 
     /** 原版附魔参与掉落表和其他模组事件，避免自行仿造时运与精准采集。 */

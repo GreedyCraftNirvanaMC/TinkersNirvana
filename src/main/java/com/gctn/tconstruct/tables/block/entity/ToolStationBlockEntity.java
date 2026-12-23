@@ -222,8 +222,8 @@ public class ToolStationBlockEntity extends BaseContainerBlockEntity {
 
     @Override
     public boolean canTakeItem(Container target, int slot, ItemStack stack) {
-        // The result slot has crafting semantics and may only be taken through ToolStationResultSlot.
-        return slot >= 0 && slot < INPUT_SLOT_COUNT;
+        // 漏斗试取后可能因目标已满而放回物品。预览阶段不能让这次试取消耗整件工具。
+        return !isDisassemblyPreview() && slot >= 0 && slot < INPUT_SLOT_COUNT;
     }
 
     private void commitDisassemblyAfterPartRemoval(int slot, ItemStack removed) {

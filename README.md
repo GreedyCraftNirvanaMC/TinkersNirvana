@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md)
 
-**Version 1.21.1-1.0.6 · Minecraft Java Edition 1.21.1 · NeoForge**
+**Version 1.21.1-1.0.8 · Minecraft Java Edition 1.21.1 · NeoForge**
 
 TinkersNirvana ports TinkersAntique to Minecraft 1.21.1. Assemble tools from parts made of different materials, customize them with modifiers, and process materials in the Smeltery, Tinker Tank, and Seared Furnace. The port includes workshops, slime islands, gadgets, the in-game *Materials and You* guide, and refreshed block and item textures.
 
@@ -18,10 +18,19 @@ Update custom data packs, resource packs and scripts that refer to the old names
 
 Run `./gradlew build` with JDK 21. On Windows, run `.\gradlew.bat build`. The mod JAR is written to `build/libs/`.
 
+The build compiles the regression tests in `src/gametest/`. Run `./gradlew runGameTestServer` or `.\gradlew.bat runGameTestServer` to execute them in `run/gameTestServer/`. The tests and their structure template stay out of the release JAR.
+
+To run the addon tests, build the two addons against this JAR and supply both runtime JARs. The test server loads the KubeJS fixtures from `src/interopTest/kubejs/` in a separate `run/interopGameTest/` directory. The optional `-PintegrationRuntime` flag also loads JEI and Jade alongside KubeJS in development runs.
+
+```sh
+./gradlew runGameTestServer -PintegrationRuntime -PtinkersArmoryNirvanaJar=/path/to/armory.jar -PtinkersToolUpgradeJar=/path/to/upgrade.jar
+```
+
 ## Optional integrations
 
-- **JEI** shows the mod's processing recipes and transfers crafting recipes to the Crafting Station. On servers with custom common config values, match those values on the client for accurate previews.
+- **JEI 19.25.0.322 or newer** shows the mod's processing recipes and transfers crafting recipes to the Crafting Station. This minimum matches KubeJS 2101.7.2-build.381. On servers with custom common config values, match those values on the client for accurate previews.
 - **Jade** shows machine status and progress. Install Jade on the server and client for the extra tooltip data. Hold the configured details key to see individual fluids.
+- **TinkersToolUpgrade** supports disassembly requirements in `tconsnirvana-common.toml`. Set `tools.deconstructXPRequirement` for unspent XP and `tools.deconstructLevelRequirement` for level. Both default to zero. A preview checks both values and spends no XP.
 
 ## Development and customization
 

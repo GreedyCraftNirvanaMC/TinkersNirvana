@@ -42,6 +42,11 @@ public record ToolDefinition(String id, List<Part> parts, List<TagKey<Block>> ef
         };
     }
 
+    public int meleeDurabilityCost(float damage) {
+        // 怀古先按每十点伤害折算损耗，非武器翻倍后才取整。采集和武器类别可以同时存在。
+        return (int) (Math.max(1F, damage / 10F) * (hasWeaponCategory() ? 1 : 2));
+    }
+
     public ToolDefinition {
         Objects.requireNonNull(id);
         parts = List.copyOf(parts);

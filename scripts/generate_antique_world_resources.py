@@ -62,6 +62,14 @@ for dirt in ["green", "blue", "purple", "magma"]:
     register(name, {"parent": "minecraft:block/cube_all", "textures": {"all": texture("slimedirt_" + dirt)}}, colors[dirt][0] + "史莱姆泥土", colors[dirt][1] + " Slimy Dirt", block_tags=("minecraft:mineable/shovel", "tconsnirvana:slime_soil"))
 
 for foliage in ["blue", "purple", "orange"]:
+    # 怀古的草方块元数据 0、5、10 都使用普通泥土，岩浆黏液球对应橙色植被。
+    ball = "magma" if foliage == "orange" else foliage
+    write(root / f"data/tconsnirvana/recipe/world/slime_grass_{ball}.json", {
+        "type": "minecraft:crafting_shaped", "group": "tconsnirvana:slime_grass", "category": "building",
+        "pattern": [" B ", "BAB", " B "],
+        "key": {"A": {"item": "minecraft:grass_block"}, "B": {"item": f"tconsnirvana:slimeball_{ball}"}},
+        "result": {"id": f"tconsnirvana:slime_grass_{foliage}_vanilla"},
+    })
     for dirt in ["vanilla", "green", "blue", "purple", "magma"]:
         name = "slime_grass_" + foliage + "_" + dirt
         dirt_texture = "minecraft:block/dirt" if dirt == "vanilla" else texture("slimedirt_" + dirt)

@@ -80,8 +80,7 @@ public final class SmelteryRecipes {
                     new Form("storage_blocks", BLOCK, "block"), new Form("ores", INGOT * 2, "ore"),
                     new Form("raw_materials", INGOT * 2, "raw"), new Form("dusts", INGOT, "dust"),
                     new Form("plates", INGOT, "plate"), new Form("gears", INGOT * 4, "gear"))) {
-                Predicate<ItemStack> matches = stack -> stack.is(TagKey.create(net.minecraft.core.registries.Registries.ITEM,
-                        ResourceLocation.fromNamespaceAndPath("c", form.tag + "/" + name))) || isNamed(stack, name, form.suffix);
+                Predicate<ItemStack> matches = materialInput(form.tag + "/" + name, name, form.suffix);
                 MELTING.add(new Melting(matches, new FluidStack(fluid, form.amount), temperature(fluid, form.amount), form.suffix.equals("ore") || form.suffix.equals("raw")));
                 if (List.of("ingot", "nugget", "block", "plate", "gear").contains(form.suffix)) {
                     ItemStack output = preferred(name, form.suffix);
@@ -93,9 +92,7 @@ public final class SmelteryRecipes {
                     }
                 }
             }
-            var rawBlocks = TagKey.create(net.minecraft.core.registries.Registries.ITEM,
-                    ResourceLocation.fromNamespaceAndPath("c", "storage_blocks/raw_" + name));
-            MELTING.add(new Melting(stack -> stack.is(rawBlocks) || isNamed(stack, name, "raw_block"),
+            MELTING.add(new Melting(materialInput("storage_blocks/raw_" + name, name, "raw_block"),
                     new FluidStack(fluid, BLOCK * 2), temperature(fluid, BLOCK * 2), 9));
         }
         // 按切石机最省料的路径确定回收量，防止同一批铜反复切割、熔炼后增值。
@@ -339,7 +336,7 @@ public final class SmelteryRecipes {
         String materialId = TinkerDataComponents.getMaterialTag(stack).getString(PART_MATERIAL);
         if (!materialId.isEmpty() && TinkerMaterials.getMaterial(materialId) == TinkerMaterials.stone) {
             var part = AntiqueParts.get(stack);
-            if (part != null && !part.external() && !part.id().equals("shard") && part.acceptsMaterial(TinkerMaterials.stone)) {
+            if (part != null && !part.id().equals("shard") && part.acceptsMaterial(TinkerMaterials.stone)) {
                 Fluid stone = SmelteryFluids.get("stone");
                 int cost = Math.round(part.cost() * INGOT);
                 // 怀古按每份材料回收半锭焦黑石，热量则按原部件用料和矿石倍率计算。
@@ -363,8 +360,14 @@ public final class SmelteryRecipes {
 
     public static Fuel fuel(FluidStack stack) {
         initialize();
-        return FUELS.stream().filter(fuel -> stack.is(fuel.fluid)).findFirst()
-                .map(fuel -> fuel.forAmount(stack.getAmount())).orElse(null);
+        if (!stack.isEmpty()) {
+            for (Fuel fuel : FUELS) {
+                if (stack.is(fuel.fluid)) {
+                    return fuel.forAmount(stack.getAmount());
+                }
+            }
+        }
+        return null;
     }
 
     public static FluidStack entityMelting(net.minecraft.world.entity.LivingEntity entity) {
@@ -442,11 +445,21 @@ public final class SmelteryRecipes {
         return null;
     }
 
-    private static boolean isNamed(ItemStack stack, String material, String suffix) {
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id.getPath().equals(material + "_" + suffix) || id.getPath().equals("deepslate_" + material + "_" + suffix)
-                || suffix.equals("raw") && id.getPath().equals("raw_" + material)
-                || suffix.equals("raw_block") && id.getPath().equals("raw_" + material + "_block");
+    private static Predicate<ItemStack> materialInput(String tagPath, String material, String suffix) {
+        // 每个物品都可能遍历全部金属形态。只预建标签键和候选路径，重载后的成员关系仍由物品判断。
+        var tag = TagKey.create(net.minecraft.core.registries.Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", tagPath));
+        String name = material + "_" + suffix;
+        String deepslate = "deepslate_" + name;
+        String raw = switch (suffix) {
+            case "raw" -> "raw_" + material;
+            case "raw_block" -> "raw_" + material + "_block";
+            default -> null;
+        };
+        return stack -> {
+            if (stack.is(tag)) { return true; }
+            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+            return path.equals(name) || path.equals(deepslate) || path.equals(raw);
+        };
     }
 
     private static void addCopperVariants(Block base, int amount) {
@@ -625,8 +638,9 @@ public final class SmelteryRecipes {
                         .filter(fluid -> FluidStack.isSameFluidSameComponents(fluid, input) || tag.filter(fluid::is).isPresent())
                         .mapToInt(FluidStack::getAmount).sum();
                 batches = Math.min(batches, amount / input.getAmount());
+                if (batches <= 0) { return 0; }
             }
-            if (batches == 0 || !drainPlan(tank, batches).isEmpty()) { return batches; }
+            if (!drainPlan(tank, batches).isEmpty()) { return batches; }
 
             // 不同标签可能包含同一种流体。用与实际扣除相同的规则验证批次数。
             int low = 0;

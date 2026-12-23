@@ -8,6 +8,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
@@ -17,8 +19,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.items.wrapper.RangedWrapper;
 
 import java.util.function.Consumer;
 
@@ -70,7 +76,9 @@ public final class NearbyInventory {
     }
     private static boolean allowed(Player player, BlockPos pos) {
         if (!player.level().hasChunkAt(pos) || !player.mayInteract(player.level(), pos)) { return false; }
-        return !(player.level().getBlockEntity(pos) instanceof BaseContainerBlockEntity container) || container.canOpen(player);
+        BlockEntity entity = player.level().getBlockEntity(pos);
+        if (entity instanceof Container container && !container.stillValid(player)) { return false; }
+        return !(entity instanceof BaseContainerBlockEntity container) || container.canOpen(player);
     }
     private static boolean blacklisted(Player player, BlockPos pos) {
         var blocked = com.gctn.tconstruct.Config.CRAFTING_STATION_BLACKLIST.get();
@@ -122,8 +130,46 @@ public final class NearbyInventory {
             final int index = i;
             add.accept(new SlotItemHandler(pageHandler, i, x + i % 5 * 18, 17 + i / 5 * 18) {
                 @Override public boolean isActive() { return visible && page() * PAGE_SIZE + index < size(); }
+                @Override public ItemStack safeInsert(ItemStack stack, int increment) {
+                    // Slot.safeInsert 会直接修改 getStackInSlot 返回的只读对象。
+                    if (increment > 0 && mayPlace(stack)) {
+                        int offered = Math.min(increment, stack.getCount());
+                        ItemStack rest = pageHandler.insertItem(index, stack.copyWithCount(offered), false);
+                        stack.shrink(offered - rest.getCount());
+                    }
+                    return stack;
+                }
             });
         }
+    }
+    boolean quickMoveFromPlayer(ItemStack stack) {
+        int count = visibleSlots();
+        if (count == 0 || stack.isEmpty()) { return false; }
+        // 有的处理器直接保存传入的堆叠，必须与待扣减的背包物品分离。
+        var page = new RangedWrapper(pageHandler, 0, count);
+        ItemStack rest = ItemHandlerHelper.insertItemStacked(page, stack.copy(), false);
+        if (rest.getCount() == stack.getCount()) { return false; }
+        stack.setCount(rest.getCount());
+        return true;
+    }
+    ItemStack quickMoveToPlayer(int slot) {
+        if (source == null || slot < 0 || slot >= visibleSlots()) { return ItemStack.EMPTY; }
+        ItemStack offered = pageHandler.extractItem(slot, Integer.MAX_VALUE, true);
+        if (offered.isEmpty()) { return ItemStack.EMPTY; }
+
+        // 先模拟背包可容纳的数量，再从联动库存实际提取，保留主背包优先于快捷栏的顺序。
+        InvWrapper inventory = new InvWrapper(player.getInventory());
+        int hotbar = Inventory.getSelectionSize();
+        var target = new CombinedInvWrapper(new RangedWrapper(inventory, hotbar, Inventory.INVENTORY_SIZE),
+                new RangedWrapper(inventory, 0, hotbar));
+        int count = offered.getCount() - ItemHandlerHelper.insertItemStacked(target, offered, true).getCount();
+        if (count <= 0) { return ItemStack.EMPTY; }
+        ItemStack extracted = pageHandler.extractItem(slot, count, false);
+        if (extracted.isEmpty()) { return ItemStack.EMPTY; }
+        ItemStack rest = ItemHandlerHelper.insertItemStacked(target, extracted, false);
+        // 第三方处理器可能在提取时改变玩家背包，剩余物品按原版规则退回或掉落。
+        if (!rest.isEmpty()) { player.getInventory().placeItemBackInInventory(rest); }
+        return extracted;
     }
     private IItemHandlerModifiable handler() {
         if (client != null) { return client; }

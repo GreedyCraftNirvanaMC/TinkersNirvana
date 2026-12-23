@@ -69,7 +69,7 @@ Ammunition is stored as durability, and each shot uses ten points. To recover a 
 - Repair tools with raw materials for an eligible part, material shards, or matching sharpening kits. You can use a kit and raw material together in the station. A crafting table only accepts sharpening kits for this repair recipe.
 - Common modifiers use redstone, quartz, lapis, diamonds, emeralds, blaze powder, pistons, fermented spider eyes, Consecrated Soil, and similar ingredients. Lapis retains staged progress. Silk Touch and Luck are mutually exclusive.
 - Reinforcements, silky jewels, lava crystals, and expanders have crafting recipes. Wither skeletons drop necrotic bones. Coat a bone in blood to make a bloodbone.
-- Use a moss ball on a bookshelf or another enchanting-power block. It costs five XP levels to turn it into Mending Moss. An upgraded tool stores repair energy from XP and repairs gradually in the hotbar or offhand.
+- Use a moss ball on a bookshelf or another enchanting-power block. It costs 10 XP levels to turn it into Mending Moss. An upgraded tool stores repair energy from XP and repairs gradually in the hotbar or offhand.
 - A sharpening kit plus flint sets a higher or lower harvest level while keeping the original material traits.
 - Emboss once using a part, green, blue, and magma slime crystals, and a gold block. It adds the trait for that part. Repeated or incompatible embossing is rejected.
 - Disassemble a fully repaired tool to recover parts. Taking the first part commits the operation. Changing modes before that returns the original tool. A broken tool remains as an item and can be repaired.

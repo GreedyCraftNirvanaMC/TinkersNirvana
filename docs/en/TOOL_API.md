@@ -2,13 +2,13 @@
 
 [README](../../README.md) · [KubeJS](KUBEJS.md) · [简体中文](../zh-CN/TOOL_API.md)
 
-Target Minecraft 1.21.1, NeoForge and JDK 21. Add the mod JAR as a compile and development runtime dependency, for example `implementation files('libs/TinkersNirvana-1.21.1-1.0.5.jar')`. Declare a required dependency on mod ID `tconsnirvana` in the addon's `neoforge.mods.toml`. The API in `com.gctn.tconstruct.api` works independently of KubeJS.
+Target Minecraft 1.21.1, NeoForge and JDK 21. Add the mod JAR as a compile and development runtime dependency. Declare a required dependency on mod ID `tconsnirvana` in the addon's `neoforge.mods.toml`. The API in `com.gctn.tconstruct.api` works independently of KubeJS.
 
-Development dependency example.
+This example targets TinkersNirvana 1.21.1-1.0.8. Set the version range to match the releases your addon supports.
 
 ```groovy
 dependencies {
-    implementation files('libs/TinkersNirvana-1.21.1-1.0.5.jar')
+    implementation files('libs/TinkersNirvana-1.21.1-1.0.8.jar')
 }
 ```
 
@@ -18,7 +18,7 @@ In addition to the addon's own mod declaration, add this block to `META-INF/neof
 [[dependencies.exampleaddon]]
 modId = "tconsnirvana"
 type = "required"
-versionRange = "[1.21.1-1.0.5,)"
+versionRange = "[1.21.1-1.0.8,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -100,17 +100,16 @@ Extend `AbstractTraits` or `LeveledTraits`, implement the needed `ITraits` callb
 
 ## Tool upgrades
 
-`com.gctn.tconstruct.api.ToolUpgradeApi` exposes tool leveling without KubeJS or startup registration. The addon controls experience, upgrade requirements, limits and messages. Tools start at level 0; each successful upgrade adds exactly one modifier slot in addition to material traits and existing slot modifiers.
+`com.gctn.tconstruct.api.ToolUpgradeApi` exposes tool leveling without KubeJS or startup registration. The addon controls experience, upgrade requirements, limits and messages. Tools start at level 0. Each successful upgrade adds exactly one modifier slot in addition to material traits and existing slot modifiers.
+
+Run the upgrade on the logical server thread after checking your addon's requirements. Deduct the cost only when `tryUpgrade` succeeds.
 
 ```java
 import com.gctn.tconstruct.api.ToolUpgradeApi;
-import com.gctn.tconstruct.tools.TinkerTools;
 
-// Run on the logical server thread, after checking your addon's upgrade requirements.
 if (ToolUpgradeApi.tryUpgrade(toolStack)) {
-    // Deduct your addon's upgrade cost only after success.
     int level = ToolUpgradeApi.getLevel(toolStack);
-    int freeSlots = ((TinkerTools) toolStack.getItem()).getAvailableModifierSlots(toolStack);
+    int freeSlots = ToolUpgradeApi.getAvailableSlots(toolStack);
 }
 ```
 

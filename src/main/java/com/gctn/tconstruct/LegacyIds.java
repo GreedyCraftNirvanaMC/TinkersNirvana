@@ -10,10 +10,18 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-final class LegacyIds {
+public final class LegacyIds {
     private static final String NAMESPACE = "tconstruct";
 
     private LegacyIds() {}
+
+    /** 配方 ID 以字符串写入方块实体，不经过注册表的别名解析。 */
+    public static ResourceLocation recipeId(ResourceLocation id) {
+        if (id.getNamespace().equals(NAMESPACE) && !ModList.get().isLoaded(NAMESPACE)) {
+            return ResourceLocation.fromNamespaceAndPath(TinkersNirvana.MODID, id.getPath());
+        }
+        return id;
+    }
 
     static void migrateConfig() {
         if (ModList.get().isLoaded(NAMESPACE)) { return; }

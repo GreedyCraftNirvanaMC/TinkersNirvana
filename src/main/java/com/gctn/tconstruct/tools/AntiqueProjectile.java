@@ -101,6 +101,22 @@ public class AntiqueProjectile extends AbstractArrow implements net.minecraft.wo
     @Override
     protected ItemStack getDefaultPickupItem() { return new ItemStack(Items.ARROW); }
 
+    @Override
+    protected ItemStack getPickupItem() {
+        // 原版箭速度过低时会直接掉落此物品。匠魂弹药只能由 tryPickup 给已有弹药补充耐久，
+        // 否则一次反弹就会额外掉落一件带有全部材料和强化的可修复工具。
+        return getPickupItemStackOrigin().getItem() instanceof AntiqueTool ? ItemStack.EMPTY : super.getPickupItem();
+    }
+
+    @Override
+    public boolean deflect(ProjectileDeflection deflection, Entity deflector, Entity owner, boolean deflectedByPlayer) {
+        // 原版反弹会重设所有者，玩家所有的箭会被重新标为可拾取。分裂和免消耗弹药不能因此回收。
+        boolean disallowed = pickup == Pickup.DISALLOWED;
+        boolean deflected = super.deflect(deflection, deflector, owner, deflectedByPlayer);
+        if (disallowed) { pickup = Pickup.DISALLOWED; }
+        return deflected;
+    }
+
     public Rotations impactRotation() { return entityData.get(IMPACT_ROTATION); }
 
     public boolean isEmbedded() { return inGround || impactRotation().getZ() != 0; }

@@ -18,6 +18,7 @@ import java.util.List;
 /** Antique's ordered, shared-capacity tank. The first fluid is the drain's default output. */
 public final class SmelteryTank implements IFluidHandler {
     private final List<FluidStack> fluids = new ArrayList<>();
+    private final List<FluidStack> view = Collections.unmodifiableList(fluids);
     private final Runnable changed;
     private int capacity;
 
@@ -26,11 +27,15 @@ public final class SmelteryTank implements IFluidHandler {
     }
 
     public List<FluidStack> fluids() {
-        return Collections.unmodifiableList(fluids);
+        return view;
     }
 
     public int amount() {
-        return fluids.stream().mapToInt(FluidStack::getAmount).sum();
+        int total = 0;
+        for (FluidStack fluid : fluids) {
+            total += fluid.getAmount();
+        }
+        return total;
     }
 
     public int capacity() {
@@ -74,7 +79,8 @@ public final class SmelteryTank implements IFluidHandler {
 
     @Override
     public int getTankCapacity(int tank) {
-        return tank == 0 ? Math.max(0, capacity - amount()) + getFluidInTank(0).getAmount() : getFluidInTank(tank).getAmount();
+        int stored = tank >= 0 && tank < fluids.size() ? fluids.get(tank).getAmount() : 0;
+        return tank == 0 ? Math.max(0, capacity - amount()) + stored : stored;
     }
 
     @Override

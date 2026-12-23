@@ -35,7 +35,7 @@ public class PatternItem extends Item {
         output.accept(new ItemStack(PATTERN.get()));
         AntiqueParts.creativeOrder().forEach(part -> {
             if (!part.id().equals("bolt_core") && TinkerMaterials.materials.stream().filter(Material::isCraftable)
-                    .anyMatch(material -> material.hasStats(part.stat()) && !part.create(material).isEmpty())) {
+                    .anyMatch(material -> !part.create(material).isEmpty())) {
                 ItemStack stack = new ItemStack(PATTERN.get());
                 CompoundTag data = new CompoundTag();
                 data.putString("Pattern", part.id());
